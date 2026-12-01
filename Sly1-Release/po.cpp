@@ -6,6 +6,9 @@
 #include "call.h"
 #include "dialog.h"
 #include <cstdio>
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 
 PO* NewPo()
 {
@@ -118,6 +121,11 @@ int FInvulnerablePo(PO* ppo)
 
 PO* PpoCur()
 {
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: while another player's Sly moves, it is the player: safehouse/coop.h)
+	if (PO* ppoCoop = PpoShCoopOverride())
+		return ppoCoop;
+#endif
 	if (-1 < g_ippoCur) {
 		return g_appo[g_ippoCur];
 	}
@@ -154,6 +162,10 @@ int IppoFindPo(PO* ppo)
 void AddPoToList(PO* ppo)
 {
     PO* ppoFirst = g_appo[0];
+#if defined(CANE_SAFEHOUSE)
+	if (FShCoopExtraPo(ppo))   // (another co-op player's Sly is never the game's player)
+		return;
+#endif
 	if (ppo->fPlayable != 0) {
 		if (ppo->paloParent != NULL) {
 			return;
@@ -210,6 +222,10 @@ void OnPoRemove(PO* ppo)
 
 void SwitchToIppo(int ippo)
 {
+#if defined(CANE_SAFEHOUSE)
+	if (FShCoopSwitchToPo(ippo >= 0 && ippo < g_cppo ? g_appo[ippo] : nullptr))
+		return;
+#endif
 	if (ippo == g_ippoCur)
 		return;
 
@@ -246,6 +262,10 @@ void SetPoPlayable(PO* ppo, int fPlayable)
 
 void SwitchToPo(PO* ppo)
 {
+#if defined(CANE_SAFEHOUSE)
+	if (FShCoopSwitchToPo(ppo))
+		return;
+#endif
 	int ippo = IppoFindPo(ppo);
 	SwitchToIppo(ippo);
 }
