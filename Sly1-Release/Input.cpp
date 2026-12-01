@@ -16,6 +16,7 @@ float g_controllerDeadzone = 0.35f;
 // identified by family for the button icons, Steam Input's virtual pads resolved, the bundled mapping database),
 // the motors through SDL (platform/pad_rumble.h), the mouse through mouseinput.h, the options in pcinput.h.
 #include "safehouse/actionbind.h"
+#include "safehouse/coop.h"
 #include "safehouse/launcher.h"
 #include "safehouse/mouseinput.h"
 #include "safehouse/pcinput.h"
@@ -321,7 +322,8 @@ cane::rumble::SdlRumble s_sdlRumble;
 // rhythm minigame's keys.
 bool FKeyHeld(GLFWwindow* window, int key)
 {
-    return key >= GLFW_KEY_SPACE && key <= GLFW_KEY_LAST && glfwGetKey(window, key) == GLFW_PRESS;
+    // (local co-op: a pad that is not the keyboard player's reads no keys: safehouse/coop.h)
+    return !g_fShCoopNoKeys && key >= GLFW_KEY_SPACE && key <= GLFW_KEY_LAST && glfwGetKey(window, key) == GLFW_PRESS;
 }
 
 uint32_t GrfKeyboardHeld(GLFWwindow* window)
@@ -681,8 +683,12 @@ void JOY::Update(GLFWwindow* window)
     forcedHeld.fill(false);
     current.fill(false);
 
+    // Local co-op (safehouse/coop.h): only the keyboard player's pad object reads the keys and the mouse.
+    const bool fCoopKeys = FShCoopKeyboard(this);
+    g_fShCoopNoKeys = !fCoopKeys;
     // The mouse's motion, buttons and cursor capture for this update.
-    UpdateMouseInput(window);
+    if (fCoopKeys)
+        UpdateMouseInput(window);
     const bool fMenu = g_prompt.fActive && g_prompt.blots != BLOTS_Hidden;
     const bool fFocused = glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE;
     // The rhythm minigame's own keys (actionbind.h RhythmKeysLive): its buttons while it plays, nothing else on them.
@@ -705,7 +711,7 @@ void JOY::Update(GLFWwindow* window)
             continue;
         if (fRhythmKeys && sly1actions::FRhythmKey(key))
             continue;
-        current[button] = FMouseBinding(key) ? FMouseBindingHeld(key) : FKeyHeld(window, key);
+        current[button] = FMouseBinding(key) ? fCoopKeys && FMouseBindingHeld(key) : FKeyHeld(window, key);
     }
     if (fRhythmKeys)
         for (int slot = 0; slot < cane::settings::kSly1RhythmKeyCount; ++slot)
@@ -739,7 +745,39 @@ void JOY::Update(GLFWwindow* window)
     // the button icons are drawn for.
     if (allowControllerInput)
     {
-        const int jid = cane::input::selectActivePad(joystickId, &state);
+        // (local co-op: this player's own pad, or any not taken by another player: safehouse/coop.h)
+        const int jidCoop = JidShCoopPad(this);
+        int jid = -1;
+        if (jidCoop == -1 && FShCoopKeyboard(this) && CplayerShCoop() <= 1)
+            jid = cane::input::selectActivePad(joystickId, &state);
+        else if (jidCoop >= 0)
+        {
+            cane::input::ensureFallbackMappings();
+            if (!(glfwJoystickPresent(jidCoop) && glfwJoystickIsGamepad(jidCoop) && glfwGetGamepadState(jidCoop, &state)))
+                jid = -1;
+            else
+                jid = jidCoop;
+        }
+        else if (jidCoop == -1)
+        {
+            // (player 1 with the keyboard: the most active pad nobody else plays with)
+            float bestActivity = -1.0f;
+            for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; ++j)
+            {
+                GLFWgamepadstate candidate{};
+                if (!FShCoopPadAllowed(this, j) || !glfwJoystickPresent(j) || !glfwJoystickIsGamepad(j) ||
+                    cane::input::ignoredSteamDuplicate(j) || !glfwGetGamepadState(j, &candidate))
+                    continue;
+                float activity = cane::input::gamepadActivity(candidate, j);
+                if (j == joystickId) activity += 0.01f;
+                if (jid < 0 || activity > bestActivity)
+                {
+                    jid = j;
+                    state = candidate;
+                    bestActivity = activity;
+                }
+            }
+        }
         if (jid >= 0)
         {
             activeJoystickId = jid;
@@ -861,13 +899,15 @@ void JOY::Update(GLFWwindow* window)
     // does not open the pause menu again.
     static bool s_fEnterLatched = false, s_fEnterConfirms = false;
     const bool fEnter = FKeyHeld(window, GLFW_KEY_ENTER) || FKeyHeld(window, GLFW_KEY_KP_ENTER);
-    if (!fEnter)
+    if (!fCoopKeys)
+        ;   // (local co-op: another player's pad object; the keyboard player's keeps the latches)
+    else if (!fEnter)
         s_fEnterLatched = s_fEnterConfirms = false;
     else if (fMenu && !s_fEnterLatched)
         s_fEnterConfirms = true;
     else if (!fMenu && !s_fEnterConfirms)
         s_fEnterLatched = true;
-    if (s_fEnterConfirms)
+    if (s_fEnterConfirms && fCoopKeys)
     {
         current[BTN_CROSS] = current[BTN_CROSS] || fMenu;
         if (g_keyboardBindings[BTN_START] == GLFW_KEY_ENTER || g_keyboardBindings[BTN_START] == GLFW_KEY_KP_ENTER)
@@ -897,6 +937,7 @@ void JOY::Update(GLFWwindow* window)
     UpdateRumble(&rumble, this);
 
     joys = JOYS_Ready;
+    g_fShCoopNoKeys = false;
 }
 #else
 void JOY::Update(GLFWwindow* window)

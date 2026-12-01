@@ -2,6 +2,7 @@
 // (CANE_SAFEHOUSE builds only: the code uses SafeHouse's shared platform layer)
 #if defined(CANE_SAFEHOUSE)
 #include "mouseinput.h"
+#include "coop.h"
 #include "../Input.h"
 #include "../debug.h"
 #include "../sw.h"
@@ -22,7 +23,7 @@ MOUSEOPTIONS g_mouseopt;
 
 bool FMouseCameraJoy(const JOY* pjoy)
 {
-	return pjoy == &g_joy && FMouseCaptured();
+	return pjoy == &g_joy && FMouseCaptured() && FShCoopMouseCamera();   // (local co-op: the keyboard player's camera)
 }
 
 namespace

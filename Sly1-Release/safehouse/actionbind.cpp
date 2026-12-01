@@ -1,6 +1,7 @@
 // Advanced input mapping. See actionbind.h.
 // (CANE_SAFEHOUSE builds only: the code uses SafeHouse's shared platform layer)
 #if defined(CANE_SAFEHOUSE)
+#include "coop.h"
 #include "actionbind.h"
 #include "mouseinput.h"
 #include "pcinput.h"
@@ -55,7 +56,8 @@ namespace
 {
 bool FKeyHeld(GLFWwindow* window, int key)
 {
-    return key >= GLFW_KEY_SPACE && key <= GLFW_KEY_LAST && glfwGetKey(window, key) == GLFW_PRESS;
+    // (local co-op: a pad that is not the keyboard player's reads no keys: coop.h)
+    return !g_fShCoopNoKeys && key >= GLFW_KEY_SPACE && key <= GLFW_KEY_LAST && glfwGetKey(window, key) == GLFW_PRESS;
 }
 
 bool FPadHeld(const GLFWgamepadstate& pad, int binding)
@@ -89,7 +91,7 @@ void HeldButtons(GLFWwindow* window, const GLFWgamepadstate* pad, bool fBlockMen
             if (FMouseBinding(key))
                 fHeld = !(fBlockMenuMouse && (key == MouseBindingFromButton(GLFW_MOUSE_BUTTON_LEFT) ||
                                               key == MouseBindingFromButton(GLFW_MOUSE_BUTTON_RIGHT))) &&
-                    FMouseBindingHeld(key);
+                    !g_fShCoopNoKeys && FMouseBindingHeld(key);
             else
                 fHeld = FKeyHeld(window, key);
         }
