@@ -5,6 +5,9 @@
 #include "debugmenu.h"
 #include "skipcut.h"
 #include "testaid.h"
+#include "coop.h"
+#include <safehouse/coop.h>
+#include <safehouse/coop_menu.h>
 #include "../Input.h"
 #include "../alo.h"
 #include "../blot.h"
@@ -56,7 +59,7 @@ using cane::debugmenu::Item;
 using cane::debugmenu::Page;
 using cane::debugmenu::strOnOff;
 
-enum PAGEK { PK_Root, PK_Worlds, PK_Levels, PK_Teleport, PK_Level, PK_Player, PK_Unlock, PK_Speed, PK_Display, PK_FreeCam, PK_Overlays };
+enum PAGEK { PK_Root, PK_Worlds, PK_Levels, PK_Teleport, PK_Level, PK_Player, PK_Unlock, PK_Speed, PK_Display, PK_FreeCam, PK_Overlays, PK_Coop };
 
 // the buttons as bits (JOY_BUTTON order)
 constexpr uint32_t Bit(JOY_BUTTON b) { return 1u << b; }
@@ -531,6 +534,7 @@ std::vector<Item> AitemPage(const Page& page, std::string* pstrTitle)
 			if (s_fNoclipWant) Close();
 		}, strOnOff(s_fNoclipWant));
 		item("Teleport...", [] { Push(PK_Teleport); });
+		item("Co-Op...", [] { Push(PK_Coop); }, CplayerShCoop() > 1 ? std::to_string(CplayerShCoop()) + " Players" : std::string("Off"));
 		item("Level...", [] { Push(PK_Level); }, LevelIdCur() >= 0 ? PchzFriendlyFromLevelId(LevelIdCur()) : "");
 		item("Player...", [] { Push(PK_Player); });
 		item("Unlock...", [] { Push(PK_Unlock); });
@@ -575,6 +579,11 @@ std::vector<Item> AitemPage(const Page& page, std::string* pstrTitle)
 	case PK_Teleport:
 	{
 		*pstrTitle = "Teleport (in this level)";
+		// (local co-op: player 1 to another player)
+		for (int iplayer = 1; iplayer < CplayerShCoop(); ++iplayer)
+			item("To Player " + std::to_string(iplayer + 1), [iplayer] {
+				Defer([iplayer] { ShCoopTeleport(0, iplayer); Status("teleported to player " + std::to_string(iplayer + 1)); });
+			}, FShCoopSplit() ? "" : "(in the split screen)");
 		// the checkpoints (their warp points), then every warp point: the game's own warp (TriggerWarp)
 		int ichk = 0;
 		for (CHKPNT* pchk : AplOfCid<CHKPNT>(CID_CHKPNT))
@@ -694,6 +703,19 @@ std::vector<Item> AitemPage(const Page& page, std::string* pstrTitle)
 		dim("  You keep the controls; cutscenes use their own camera");
 		break;
 	}
+	case PK_Coop:
+	{
+		*pstrTitle = "Co-Op (local split screen)";
+		// (the shared Co-Op page, platform/coop_menu.h: the same rows as Sly 2's)
+		for (Item& it : cane::coop::menuRows(ShCoopMenuHooks(0, [](const std::string& str) { Status(str); })))
+			a.push_back(std::move(it));
+		if (CplayerShCoop() > 1)
+		{
+			if (FShCoopJoining()) dim("  New players: press any button on your controller (a key: keyboard + mouse)");
+			dim("  Players 2-4: R1 + Select opens their own menu");
+		}
+		break;
+	}
 	case PK_Overlays:
 		*pstrTitle = "Overlays (shown over the game)";
 		item("Collision", [] { g_fRenderCollision = !g_fRenderCollision; }, strOnOff(g_fRenderCollision));
@@ -780,14 +802,14 @@ void RunScript()
 		else if (a == "page" && FCanOpen())
 		{
 			static const std::pair<const char*, PAGEK> s_apage[] = { { "Warps", PK_Worlds }, { "Unlock", PK_Unlock }, { "Player", PK_Player },
-				{ "Overlays", PK_Overlays }, { "Display", PK_Display }, { "Teleport", PK_Teleport }, { "Speed", PK_Speed }, { "Level", PK_Level }, { "FreeCam", PK_FreeCam } };
+				{ "Overlays", PK_Overlays }, { "Display", PK_Display }, { "Teleport", PK_Teleport }, { "Speed", PK_Speed }, { "Level", PK_Level }, { "FreeCam", PK_FreeCam }, { "CoOp", PK_Coop } };
 			if (!s_menu.fOpen) Open();
 			for (const auto& p : s_apage)
 				if (st.arg == p.first) Push(p.second, 0);
 			if (st.arg == "Levels") Push(PK_Worlds), Push(PK_Levels, 1);
 		}
 		else if (a == "down" && s_menu.top() != nullptr) ++s_menu.top()->isel;
-		else if (!ShTestStep(a, st.arg)) std::printf("debug menu: unknown test step %s\n", a.c_str());
+		else if (!ShTestStep(a, st.arg) && !FShCoopTestStep(a, st.arg)) std::printf("debug menu: unknown test step %s\n", a.c_str());
 	}
 }
 
