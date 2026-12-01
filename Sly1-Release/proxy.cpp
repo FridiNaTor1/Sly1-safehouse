@@ -1,5 +1,8 @@
 #include "proxy.h"
 #include "frame.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 
 PROXY* NewProxy()
 {
@@ -45,7 +48,16 @@ void LoadProxyFromBrx(PROXY* pproxy, CBinaryInputStream* pbis)
 			int16_t isplice = pbis->S16Read();
 
 			object = PloNew(cid, pproxy->psw, nullptr, oid, isplice);
+#if defined(CANE_SAFEHOUSE)
+			const std::size_t ibObject = pbis->GetOffset();
+			const int cpslObject = pproxy->psw->cpsl;
+#endif
 			object->pvtlo->pfnLoadLoFromBrx(object, pbis);
+#if defined(CANE_SAFEHOUSE)
+			// (local co-op: the other players' Slys, read from the same record: safehouse/coop.h)
+			if (cid == CID_JT)
+				ShCoopLoadExtraJts(pproxy->psw, reinterpret_cast<JT*>(object), oid, pbis, static_cast<unsigned long>(ibObject), cpslObject);
+#endif
 
 			uint16_t cploClone = pbis->S16Read();
 			AddSwProxySource(pproxy->psw, object, cploClone);

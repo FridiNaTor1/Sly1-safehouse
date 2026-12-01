@@ -2,6 +2,9 @@
 #include "rwm.h"
 #include "sound.h"
 #include <cstdio>
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 
 void StartupBrx()
 {
@@ -73,8 +76,17 @@ void LoadSwObjectsFromBrx(SW *psw, ALO *paloParent, CBinaryInputStream *pbis)
 		int isplice = pbis->S16Read();
 		// Making new object and initializing the object
 		LO *plo = PloNew(cid, psw, paloParent, oid, isplice);
+#if defined(CANE_SAFEHOUSE)
+		const std::size_t ibObject = pbis->GetOffset();
+		const int cpslObject = psw->cpsl;
+#endif
 		// Loading object from binary file
 		plo->pvtlo->pfnLoadLoFromBrx(plo, pbis);
+#if defined(CANE_SAFEHOUSE)
+		// (local co-op: the other players' Slys, read from the same record: safehouse/coop.h)
+		if (cid == CID_JT && paloParent == nullptr)
+			ShCoopLoadExtraJts(psw, reinterpret_cast<JT*>(plo), oid, pbis, static_cast<unsigned long>(ibObject), cpslObject);
+#endif
 
 		int stockOidIndex = IploFromStockOid(oid);
 

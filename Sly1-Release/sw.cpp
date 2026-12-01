@@ -1,4 +1,7 @@
 #include "sw.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 #include "sound.h"
 #include "debug.h"
 #include "render.h"
@@ -390,6 +393,9 @@ void ProcessSwSpliceScheduledCallbacks(SW* psw, float dt)
 
 void AddSwProxySource(SW* psw, LO* ploProxySource, int cploClone)
 {
+#if defined(CANE_SAFEHOUSE)
+	ShCoopNoteProxySource(psw->cpsl, ploProxySource);   // (local co-op: safehouse/coop.h)
+#endif
 	PSL psl{};
 
 	int cploCloneFree = cploClone - 1;
@@ -408,6 +414,11 @@ void AddSwProxySource(SW* psw, LO* ploProxySource, int cploClone)
 
 LO* PloGetSwProxySource(SW* psw, int ipsl)
 {
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: an extra Sly's record takes its own copy, the level's copies stay for the level)
+	if (LO* ploCoop = PloShCoopProxySource(psw, ipsl))
+		return ploCoop;
+#endif
 	// Loads the psl
 	PSL* psl = psw->apsl + ipsl;
 	// Returns proxy source LO from that psl
