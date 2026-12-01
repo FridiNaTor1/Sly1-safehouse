@@ -106,8 +106,12 @@ enum RESPK : int
 	RESPK_LanguageSpanish,
 	RESPK_LanguageItalian,
 	RESPK_HudPlacement,       // (SafeHouse: Settings.ini [Display] HUD Placement, safehouse/hudbox.h)
+	// (SafeHouse: ShadowNet Cross-Saves, safehouse/shadownet.h) the slot menus' entry, its dialog's actions
+	RESPK_ShCrossSaves,
+	RESPK_ShUpload,
+	RESPK_ShDownload,
 
-	RESPK_Max = 85
+	RESPK_Max = 88
 };
 
 // -----------------------------------------------------------------------------
@@ -159,8 +163,9 @@ enum PRK : int
 	PRK_ControllerMapping = 36,
 	PRK_SoundMenu = 37,
 	PRK_LanguageMenu = 38,
+	PRK_ShCloud = 39,         // (SafeHouse: ShadowNet Cross-Saves' dialog, safehouse/shadownet.h)
 
-	PRK_Max = 39
+	PRK_Max = 40
 };
 
 // -----------------------------------------------------------------------------
@@ -302,7 +307,8 @@ inline RESPK s_arespkLanguageMenu[6] =
 	RESPK_Back
 };
 
-inline RESPK s_arespkSlots[7] =
+// (SafeHouse: the six rows show a page of the 30 slots, L1 / R1; Cross-Saves under them: safehouse/shadownet.h)
+inline RESPK s_arespkSlots[] =
 {
     RESPK_Slot1,
     RESPK_Slot2,
@@ -310,6 +316,9 @@ inline RESPK s_arespkSlots[7] =
     RESPK_Slot4,
     RESPK_Slot5,
     RESPK_Slot6,
+#if defined(CANE_SAFEHOUSE)
+    RESPK_ShCrossSaves,
+#endif
     RESPK_Back
 };
 
@@ -593,7 +602,10 @@ inline const char* s_mprespkachz[RESPK_Max] =
 	"Deutsch",              // 81 RESPK_LanguageGerman
 	"Espa\xC3\xB1""ol",    // 82 RESPK_LanguageSpanish
 	"Italiano",             // 83 RESPK_LanguageItalian
-	g_achzRespk84           // 84 RESPK_HudPlacement
+	g_achzRespk84,          // 84 RESPK_HudPlacement
+	"Cross-Saves...",       // 85 RESPK_ShCrossSaves
+	"Upload to Cloud...",   // 86 RESPK_ShUpload
+	"Download",             // 87 RESPK_ShDownload
 };
 
 // -----------------------------------------------------------------------------
@@ -662,7 +674,8 @@ inline RESPD s_arespd[RESPK_Max] =
 	{ 0, nullptr }, { 0, nullptr }, { 0, nullptr }, { 0, nullptr },
 	{ 0, nullptr }, { 0, nullptr }, { 0, nullptr }, { 0, nullptr },
 	{ 0, nullptr },
-	{ 0, nullptr }            // 84 RESPK_HudPlacement
+	{ 0, nullptr },           // 84 RESPK_HudPlacement
+	{ 0, nullptr }, { 0, nullptr }, { 0, nullptr }   // 85..87 (SafeHouse: Cross-Saves)
 };
 
 // -----------------------------------------------------------------------------
@@ -684,13 +697,13 @@ inline PRD s_mpprkprd[PRK_Max] =
     { pchzCreateSaveFile, 0.7f, 1.0f, 1, 0, nullptr },                                        // 8  PRK_MemcardCreating
     { pchzErrorCreatingSave, 0.7f, 1.0f, 1, 1, s_arespkContinue },                            // 9  PRK_MemcardCreateError
     { pchzNotEnoughSpaceSave, 0.7f, 1.0f, 1, 1, s_arespkContinue },                           // 10 PRK_MemcardCardFull
-    { "Save Game", 1.0f, 0.7f, 1, 7, s_arespkSlots },                                         // 11 PRK_MemcardChooseSaveSlot
+    { "Save Game", 1.0f, 0.7f, 1, static_cast<int>(std::size(s_arespkSlots)), s_arespkSlots },                                         // 11 PRK_MemcardChooseSaveSlot
     { pchzSaving, 0.7f, 1.0f, 1, 0, nullptr },                                                // 12 PRK_MemcardSlotSaving
     { "Game Saved", 1.0f, 1.0f, 1, 1, s_arespkContinue },                                     // 13 PRK_MemcardSlotSaved
     { "Do you want to overwrite this game?", 0.7f, 1.0f, 0, 2, s_arespkYesNo },               // 14 PRK_MemcardOverwriteConfirm
     { pchzErrorWriteSave, 0.7f, 1.0f, 1, 1, s_arespkContinue },                               // 15 PRK_Unknown15 (write error)
-    { "New Game", 1.0f, 0.7f, 1, 7, s_arespkSlots },                                          // 16 PRK_MemcardChooseNewSlot
-    { "Load Game", 1.0f, 0.7f, 1, 7, s_arespkSlots },                                         // 17 PRK_MemcardChooseLoadSlot
+    { "New Game", 1.0f, 0.7f, 1, static_cast<int>(std::size(s_arespkSlots)), s_arespkSlots },                                          // 16 PRK_MemcardChooseNewSlot
+    { "Load Game", 1.0f, 0.7f, 1, static_cast<int>(std::size(s_arespkSlots)), s_arespkSlots },                                         // 17 PRK_MemcardChooseLoadSlot
     { "Do you want to erase this game?", 0.7f, 1.0f, 0, 2, s_arespkYesNo },                   // 18 PRK_MemcardEraseConfirm
     { pchzErasingSave, 0.7f, 1.0f, 1, 0, nullptr },                                           // 19 PRK_MemcardErasing
     { pchzIconAppear, 0.7f, 1.0f, 1, 1, s_arespkContinue },                                   // 20 PRK_MemcardAutoNotify
@@ -711,7 +724,8 @@ inline PRD s_mpprkprd[PRK_Max] =
 	{ "Keyboard Mapping", 0.8f, 0.55f, 1, static_cast<int>(std::size(s_arespkKeyboardMapping)), s_arespkKeyboardMapping }, // 35
 	{ "Controller Mapping", 0.8f, 0.55f, 1, static_cast<int>(std::size(s_arespkKeyboardMapping)), s_arespkKeyboardMapping }, // 36
 	{ "Sound", 1.0f, 0.8f, 1, static_cast<int>(std::size(s_arespkSoundMenu)), s_arespkSoundMenu }, // 37
-	{ "Language...", 1.0f, 1.0f, 1, static_cast<int>(std::size(s_arespkLanguageMenu)), s_arespkLanguageMenu } // 38
+	{ "Language...", 1.0f, 1.0f, 1, static_cast<int>(std::size(s_arespkLanguageMenu)), s_arespkLanguageMenu }, // 38
+	{ "Cross-Saves", 0.7f, 1.0f, 1, 0, nullptr }                                             // 39 PRK_ShCloud (prompt.cpp PrdPrompt)
 };
 
 static_assert(sizeof(s_mpprkprd) / sizeof(s_mpprkprd[0]) == PRK_Max);

@@ -1,3 +1,6 @@
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/shadownet.h"
+#endif
 #include "ui.h"
 #include "content.h"
 #include "mb.h"
@@ -292,7 +295,12 @@ void UpdateUi(UI* pui)
             if (g_saveData.pgsAttractSave != nullptr)
                 LoadCurrentSave(&g_saveData);
             else
+            {
                 InitGameState(g_pgsCur);
+#if defined(CANE_SAFEHOUSE)
+                ShSpeedrunNewGame();   // (safehouse/shadownet.h: speedrunner mode's timer starts)
+#endif
+            }
 
             ReloadCurrentLevel();
             uis = pui->uis;
