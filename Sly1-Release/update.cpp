@@ -6,6 +6,7 @@
 #include "cm.h"
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/debugmenu.h"
+#include "safehouse/coop.h"
 #endif
 
 void UpdateSw(SW* psw, float dt)
@@ -125,6 +126,9 @@ void UpdateSw(SW* psw, float dt)
     // applies manual orbit input with dtReal so the camera can still rotate
     // behind the pause menu.
     UpdateCmLast(g_pcm, 1, g_clock.dt);
+#if defined(CANE_SAFEHOUSE)
+    ShCoopUpdateCameras(g_clock.dt);   // (local co-op: the other players' cameras)
+#endif
 
 	// 989SND continues servicing voices and adaptive music while the gameplay
 	// clock is paused. The pause UI only ducks MVGK groups to 60 percent.
@@ -247,6 +251,10 @@ void UpdateSwObjects(SW* psw, float dt)
 		JOY* pjoy = (g_grfjoyt & 2) ? &g_joy : &g_joyZero;
         ppo->pvtpo->pfnUpdatePoActive(ppo, pjoy, dt);
     }
+#if defined(CANE_SAFEHOUSE)
+    // (local co-op: the other players' Slys, each with its own pad and camera: safehouse/coop.h)
+    ShCoopUpdatePlayers(psw, dt);
+#endif
 
     UpdateSwBusyList(psw);
 
