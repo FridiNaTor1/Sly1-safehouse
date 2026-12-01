@@ -1,4 +1,7 @@
 #include "sensor.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 #include "emitter.h"
 #include "shape.h"
 #include "alarm.h"
@@ -553,6 +556,10 @@ void UpdateBusyLasenSenseTimes()
 
 void UpdateLasen(LASEN* plasen, float dt)
 {
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: the sensor watches the nearest player: safehouse/coop.h)
+	ShCoopScope coopScope(IplayerShCoopNear(plasen, plasen->xf.posWorld.x, plasen->xf.posWorld.y, plasen->xf.posWorld.z));
+#endif
 	UpdateSensor(plasen, dt);
 
 	plasen->uDrawMax = glm::clamp(plasen->uDrawMax + dt * plasen->svuDrawMax, 0.0f, 1.0f);
@@ -1151,6 +1158,10 @@ void PostCamsenLoad(CAMSEN* pcamsen)
 
 void UpdateCamsen(CAMSEN* pcamsen, float dt)
 {
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: the sensor watches the nearest player: safehouse/coop.h)
+	ShCoopScope coopScope(IplayerShCoopNear(pcamsen, pcamsen->xf.posWorld.x, pcamsen->xf.posWorld.y, pcamsen->xf.posWorld.z));
+#endif
 	UpdateSensor((SENSOR*)pcamsen, dt);
 
 	SENSORS sensors = pcamsen->sensors;
@@ -1828,6 +1839,10 @@ void PostPrsenLoad(PRSEN* pprsen)
 
 void UpdatePrsen(PRSEN* pprsen, float dt)
 {
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: the sensor watches the nearest player: safehouse/coop.h)
+	ShCoopScope coopScope(IplayerShCoopNear(pprsen, pprsen->xf.posWorld.x, pprsen->xf.posWorld.y, pprsen->xf.posWorld.z));
+#endif
 	UpdateSensor(pprsen, dt);
 
 	SENSORS sensors = pprsen->sensors;
