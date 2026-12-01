@@ -1,6 +1,7 @@
 #include "blot.h"
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/debugmenu.h"
+#include "safehouse/coop.h"
 #endif
 #include "boss.h"
 #include "gui_layout.h"
@@ -786,6 +787,7 @@ void DrawBlots()
         if (pblot && pblot->blots != BLOTS_Hidden
 #if defined(CANE_SAFEHOUSE)
             && !FShDebugHideBlot(i)   // (the debug menu's Hide HUD, F11)
+            && !FShCoopHideBlot(i)    // (local co-op: the shared counters are in the shared bar)
 #endif
             )
             pblot->pvtblot->pfnDrawBlot(pblot);

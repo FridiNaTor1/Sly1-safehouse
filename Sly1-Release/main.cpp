@@ -26,6 +26,7 @@
 #include "safehouse/skipcut.h"
 #include "safehouse/launcher.h"
 #include "safehouse/debugmenu.h"
+#include "safehouse/coop.h"
 #endif
 #include <atomic>
 #include <chrono>
@@ -193,6 +194,7 @@ void RunGameFrame()
 		ShNoteLevel();
 		ShFrameResync();
 		ShDebugLevelChanged();
+		ShCoopLevelChanged();
 #else
 		if (s_framePacer != nullptr)
 			s_framePacer->Resync();
@@ -228,6 +230,8 @@ void RunGameFrame()
 
     g_joy.Update(g_gl.window);
 #if defined(CANE_SAFEHOUSE)
+    // Local co-op (safehouse/coop.h): the joining, the other players' pads, a Start from any of them.
+    ShCoopUpdateInput(g_gl.window);
     // The debug menu (safehouse/debugmenu.h, Debug mode): F10 / R1+Select, its keys, the F keys; the game's input while
     // the menu or the free camera has it.
     ShUpdateDebugInput();
@@ -284,22 +288,29 @@ void RunGameFrame()
         ShUpdateTextureDump();   // (--dump-textures DIR LEVEL, safehouse/texmod.h)
 #endif
 
-        if (g_fRenderModels == true)
+#if defined(CANE_SAFEHOUSE)
+        // (local co-op's split screen: every player's view into its own target, the HUD in each)
+        const bool fCoopViews = FShCoopRenderViews();
+#else
+        const bool fCoopViews = false;
+#endif
+        if (g_fRenderModels == true && !fCoopViews)
         {
             RenderSw(g_psw, g_pcm);
             RenderUi(&g_ui);
             DrawSw(g_psw, g_pcm);
         }
 
-        if (g_fRenderCollision == true)
+        if (g_fRenderCollision == true && !fCoopViews)
 		{
             DrawSwCollisionAll(g_pcm);
 		}
 
-		if (g_fRenderDialogTriggers == true)
+		if (g_fRenderDialogTriggers == true && !fCoopViews)
 			DrawSwDialogTriggers(g_pcm);
 
-        DrawUi(&g_ui);
+        if (!fCoopViews)
+            DrawUi(&g_ui);
 #if defined(CANE_SAFEHOUSE)
         ShDrawSkipCut();
         ShDrawDebug();
@@ -334,11 +345,16 @@ void RunGameFrame()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
     {
+#if defined(CANE_SAFEHOUSE)
+        if (!FShCoopPresent())   // (local co-op: the views, the shared bar, then the overlays)
+#endif
+        {
         glScreenShader.Use();
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, g_gl.fbc);
         glBindVertexArray(g_gl.sao);
         glDrawArrays(GL_TRIANGLES, 0, 6);
+        }
 
         ImGui::Render();
         GuiRendererRender(ImGui::GetDrawData());

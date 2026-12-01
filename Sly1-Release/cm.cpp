@@ -14,6 +14,9 @@
 #include "wipe.h"
 #include "sound.h"
 #include "../platform/platform.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 
 // Windows headers pulled in by platform.h define legacy near/far macros,
 // which collide with the existing projection helper parameter names below.
@@ -356,6 +359,10 @@ void RecalcCm(CM* pcm)
 		renderFov = 2.0f * std::atan(
 			std::tan(pcm->radFOV * 0.5f) * pcm->rAspect / widescreenAspect);
 	}
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: a split-screen view narrower than 4:3 keeps the 4:3 width of view: safehouse/coop.h)
+	renderFov = ShCoopRenderFov(renderFov, renderAspect);
+#endif
 	// Keep authored aiming and camera behavior in the original PS2 camera space.
 	// These ranges are consumed by SetCm/AdaptCm and must not follow the window.
 	const float gameplayAspect = pcm->rAspect;
