@@ -1,3 +1,6 @@
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/shadownet.h"
+#endif
 #include "game.h"
 #include "sw.h"
 #include "Input.h"
@@ -538,6 +541,9 @@ void HandlePlayerDeath()
 
 void PlayEndingFromCompletionFlag(int completionFlag)
 {
+#if defined(CANE_SAFEHOUSE)
+    ShSpeedrunEnding(completionFlag);   // (safehouse/shadownet.h: speedrunner mode's end: Clockwerk defeated)
+#endif
     int endingCutscene = -1;
     if (completionFlag == 4)
         endingCutscene = 14;

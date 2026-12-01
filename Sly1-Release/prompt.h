@@ -30,6 +30,8 @@ void ShowPrompt(PROMPT* pprompt);
 void HidePrompt(PROMPT* pprompt);
 const char* AchzFromRespk(RESPK respk);
 void BuildSaveSlotText(GS* pgs, char* pchzDst);
+// (the same line from its parts: a save's percent, its level's id, its play time in seconds)
+void BuildSaveSlotTextParts(int percentComplete, int levelId, float dt, char* pchzDst);
 void OnPromptActive(PROMPT* pprompt, int fActive);
 void ExitOrRestartLevelFromPrompt(PROMPT* pprompt, int fRestartLevel, WIPEK wipek);
 void WipeToTitleScreen();

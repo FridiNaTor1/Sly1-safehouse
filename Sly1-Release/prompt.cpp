@@ -25,6 +25,9 @@
 #include <cstdlib>
 #endif
 #include "safehouse/hudbox.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/shadownet.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -159,6 +162,18 @@ const char* PcText(const char* english, const char* french, const char* german,
 		}
 	}
 	return ContentUiText(english, french, german, spanish, italian);
+}
+
+// The slot menus show SAVE_SLOT_ROWS slots: the page g_iShSlotPage of them (SafeHouse: 30 slots in pages of six, L1 /
+// R1; elsewhere the one page of six).
+#if !defined(CANE_SAFEHOUSE)
+int g_iShSlotPage = 0;   // (SafeHouse: safehouse/shadownet.cpp's)
+#endif
+bool s_fShSlotPaging = false;   // (a page turned: the menu's rows built again, its selection kept)
+int IslotOfRow(int row) { return g_iShSlotPage * SAVE_SLOT_ROWS + row; }
+bool FSlotPrompt(PRK prk)
+{
+	return prk == PRK_MemcardChooseSaveSlot || prk == PRK_MemcardChooseLoadSlot || prk == PRK_MemcardChooseNewSlot;
 }
 
 const char* PcOnOff(bool enabled)
@@ -329,6 +344,15 @@ PRD& PrdPrompt(PRK prk)
 		"Language...", 1.0f, 1.0f, 1, 0, languageResponses
 	};
 
+#if defined(CANE_SAFEHOUSE)
+	if (prk == PRK_ShCloud)
+	{
+		// (ShadowNet's Cross-Saves: its responses change as it goes, safehouse/shadownet.h)
+		static PRD cloud = { "", 0.7f, 1.0f, 1, 0, nullptr };
+		cloud.arespk = ArespkShCloud(&cloud.crespk);
+		return cloud;
+	}
+#endif
 	if (prk == PRK_KeyboardMapping)
 		return keyboardMapping;
 	if (prk == PRK_ControllerMapping)
@@ -362,7 +386,7 @@ PRD& PrdPrompt(PRK prk)
 	return s_mpprkprd[prk];
 }
 
-const char* PchzPromptTitle(PRK prk, const PRD& prd)
+const char* PchzPromptTitleBase(PRK prk, const PRD& prd)
 {
 	if (!FLocalizedText())
 		return prd.pchz;
@@ -389,6 +413,24 @@ const char* PchzPromptTitle(PRK prk, const PRD& prd)
 	if (prk == PRK_ExitToDesktopConfirm)
 		return PcText("Are you sure?", "Êtes-vous sûr ?", "Sind Sie sicher?", "¿Está seguro?", "Sei sicuro?");
 	return prd.pchz;
+}
+
+const char* PchzPromptTitle(PRK prk, const PRD& prd)
+{
+#if defined(CANE_SAFEHOUSE)
+	if (prk == PRK_ShCloud)
+		return PchzShCloudTitle();
+	if (FSlotPrompt(prk))
+	{
+		// (the 30 slots' pages: "[L1] Page 2 / 5 [R1]" under the menu's name; the save to upload asked for instead of
+		// the name while Cross-Saves' Upload to Cloud picks one)
+		static std::string s_title;
+		const char* base = PchzPromptTitleBase(prk, prd);
+		s_title = std::string(FShCloudUploadPick() ? PchzShUploadPickTitle() : (base ? base : "")) + "\n&2L&. " + PchzShSlotPage() + " &2R&.";
+		return s_title.c_str();
+	}
+#endif
+	return PchzPromptTitleBase(prk, prd);
 }
 
 int PalResponseLocalizationIndex(RESPK respk, int variant)
@@ -988,7 +1030,7 @@ void SetPromptPrk(PROMPT* pprompt)
 
     std::snprintf(g_achzRespk9, sizeof(g_achzRespk9), "%s", s_apchzRespk9[g_saveData.pgsCurrentSave != nullptr ? 1 : 0]);
 
-    char* const slotStrings[SAVE_SLOT_COUNT] =
+    char* const slotStrings[SAVE_SLOT_ROWS] =
     {
         g_achzRespk10,
         g_achzRespk11,
@@ -998,16 +1040,16 @@ void SetPromptPrk(PROMPT* pprompt)
         g_achzSaveSlot6
     };
 
-    for (int slot = 0; slot < SAVE_SLOT_COUNT; ++slot)
+    for (int row = 0; row < SAVE_SLOT_ROWS; ++row)
     {
-        GS* pgs = &g_saveData.saveData[slot];
+        GS* pgs = &g_saveData.saveData[IslotOfRow(row)];
 
         if (pgs->dt != 0.0f)
-            BuildSaveSlotText(pgs, slotStrings[slot]);
+            BuildSaveSlotText(pgs, slotStrings[row]);
         else
         {
             const bool choosingSlot = prk == PRK_MemcardChooseNewSlot || prk == PRK_MemcardChooseLoadSlot;
-            std::snprintf(slotStrings[slot], 64, "%s", choosingSlot
+            std::snprintf(slotStrings[row], 64, "%s", choosingSlot
 				? PcText("New Game", "Nouvelle partie", "Neues Spiel", "Nueva partida", "Nuova partita")
 				: PcText("Empty", "Vide", "Leer", "Vacío", "Vuoto"));
         }
@@ -1186,21 +1228,41 @@ void SetPromptPrk(PROMPT* pprompt)
 
         case PRK_MemcardChooseSaveSlot:
         case PRK_MemcardChooseLoadSlot:
+        if (s_fShSlotPaging)
+            break;
+        g_iShSlotPage = 0;
         for (int slot = 0; slot < SAVE_SLOT_COUNT; ++slot)
         {
             if (g_saveData.pgsCurrentSave == &g_saveData.saveData[slot])
             {
-                pprompt->irespk = slot;
+                // (the page of the slot being played)
+                g_iShSlotPage = slot / SAVE_SLOT_ROWS;
+                pprompt->irespk = slot % SAVE_SLOT_ROWS;
                 break;
             }
         }
         break;
 
         case PRK_MemcardChooseNewSlot:
-        while (pprompt->irespk < SAVE_SLOT_COUNT &&
-            g_saveData.saveData[pprompt->irespk].dt != 0.0f)
-            ++pprompt->irespk;
+        if (s_fShSlotPaging)
+            break;
+        {
+            // (the first empty slot, on its page; none: the first row of the first page)
+            int slot = 0;
+            while (slot < SAVE_SLOT_COUNT && g_saveData.saveData[slot].dt != 0.0f)
+                ++slot;
+            if (slot == SAVE_SLOT_COUNT)
+                slot = 0;
+            g_iShSlotPage = slot / SAVE_SLOT_ROWS;
+            pprompt->irespk = slot % SAVE_SLOT_ROWS;
+        }
         break;
+
+#if defined(CANE_SAFEHOUSE)
+        case PRK_ShCloud:
+        pprompt->irespk = IrespkShCloudDefault();
+        break;
+#endif
 
         case PRK_MemcardAutoNotify:
         if (!FVagPlaying())
@@ -1369,6 +1431,36 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
         return;
     }
 
+#if defined(CANE_SAFEHOUSE)
+    // (ShadowNet's Cross-Saves, safehouse/shadownet.h: its prompt, the slot menus' entry, the save to upload picked)
+    if (pprompt->prk == PRK_ShCloud)
+    {
+        ExecuteShCloud(pprompt, response);
+        return;
+    }
+    if (FSlotPrompt(pprompt->prk) && response == RESPK_ShCrossSaves)
+    {
+        ShCloudOpen(pprompt);
+        return;
+    }
+    if (FSlotPrompt(pprompt->prk) && FShCloudUploadPick())
+    {
+        int slot = -1;
+        for (int row = 0; row < SAVE_SLOT_ROWS; ++row)
+            if (s_arespkSlots[row] == response)
+                slot = IslotOfRow(row);
+        if (slot < 0)
+            return;
+        if (g_saveData.saveData[slot].dt == 0.0f)
+        {
+            StartSound(static_cast<SFXID>(123), nullptr, nullptr, nullptr, 3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);
+            return;
+        }
+        ShCloudUploadPicked(pprompt, slot);
+        return;
+    }
+#endif
+
     const auto openOptionsMenu = [&]()
     {
         SetPrompt(pprompt, PRP_Basic, PRK_OptionsMenu);
@@ -1404,10 +1496,10 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
 
     const auto getSaveSlotIndex = [](RESPK slotResponse) -> int
     {
-        for (int slot = 0; slot < SAVE_SLOT_COUNT; ++slot)
+        for (int row = 0; row < SAVE_SLOT_ROWS; ++row)
         {
-            if (s_arespkSlots[slot] == slotResponse)
-                return slot;
+            if (s_arespkSlots[row] == slotResponse)
+                return IslotOfRow(row);
         }
 
         return -1;
@@ -1900,6 +1992,9 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
             SetPrompt(pprompt, PRP_Basic, PRK_Nil);
             g_saveData.pgsCurrentSave = &g_saveData.saveData[slot];
             InitGameState(g_pgsCur);
+#if defined(CANE_SAFEHOUSE)
+            ShSpeedrunNewGame();
+#endif
             if (!SaveCurrentGameToDisk(&g_saveData))
             {
                 SetPrompt(pprompt, PRP_Memcard, PRK_Unknown15);
@@ -1925,6 +2020,9 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
             {
                 SetPrompt(pprompt, PRP_Basic, PRK_Nil);
                 InitGameState(g_pgsCur);
+#if defined(CANE_SAFEHOUSE)
+                ShSpeedrunNewGame();
+#endif
                 if (!SaveCurrentGameToDisk(&g_saveData))
                 {
                     SetPrompt(pprompt, PRP_Memcard, PRK_Unknown15);
@@ -2253,6 +2351,8 @@ void HidePrompt(PROMPT* pprompt)
 const char* AchzFromRespk(RESPK respk)
 {
 #if defined(CANE_SAFEHOUSE)
+	if (const char* pchz = PchzShRespk(respk))
+		return pchz;
 	if (respk == RESPK_KeyboardMapping)
 		return PcText("Controls and Button Icons...", "Commandes et icônes...", "Steuerung und Tastensymbole...",
 			"Controles e iconos...", "Comandi e icone...");
@@ -2313,8 +2413,11 @@ const char* AchzFromRespk(RESPK respk)
 
 void BuildSaveSlotText(GS* pgs, char* pchzDst)
 {
-    int percentComplete = CalculatePercentCompletion(pgs);
-    const int levelId = (pgs->gameWorldCur << 8) | pgs->worldLevelCur;
+    BuildSaveSlotTextParts(CalculatePercentCompletion(pgs), (pgs->gameWorldCur << 8) | pgs->worldLevelCur, pgs->dt, pchzDst);
+}
+
+void BuildSaveSlotTextParts(int percentComplete, int levelId, float dt, char* pchzDst)
+{
     const LEVELINFO* levelInfo = PlevelInfoFromId(levelId);
     const char* pchzLevel = PchzFriendlyFromLevelId(levelId);
     if (FLocalizedText() && levelInfo != nullptr)
@@ -2325,7 +2428,7 @@ void BuildSaveSlotText(GS* pgs, char* pchzDst)
         if (localized != nullptr)
             pchzLevel = localized;
     }
-    int totalSeconds = std::max(static_cast<int>(pgs->dt / 60.0f), 1);
+    int totalSeconds = std::max(static_cast<int>(dt / 60.0f), 1);
 
     std::snprintf(pchzDst, 64, "%d%% - %s - %d:%02d", percentComplete, pchzLevel, totalSeconds / 60, totalSeconds % 60);
 }
@@ -2514,6 +2617,24 @@ void UpdatePromptActive(PROMPT* pprompt, JOY* pjoy)
 	if (FRemapPageOpen())
 	{
 		UpdateRemapPage(pjoy);
+		return;
+	}
+	// (ShadowNet's Cross-Saves: the request's answer)
+	if (prk == PRK_ShCloud)
+		UpdateShCloud(pprompt);
+	// (the 30 slots' pages: L1 / R1, cycling, the selection kept on its row)
+	if (FSlotPrompt(prk) && (pjoy->IsPressed(BTN_L1) || pjoy->IsPressed(BTN_R1)))
+	{
+		const bool fNext = pjoy->IsPressed(BTN_R1);
+		pjoy->SetHandled(BTN_L1);
+		pjoy->SetHandled(BTN_R1);
+		g_iShSlotPage = (g_iShSlotPage + (fNext ? 1 : SAVE_SLOT_PAGES - 1)) % SAVE_SLOT_PAGES;
+		const int selection = pprompt->irespk;
+		s_fShSlotPaging = true;
+		SetPromptPrk(pprompt);
+		s_fShSlotPaging = false;
+		pprompt->irespk = selection;
+		StartSound(static_cast<SFXID>(121), nullptr, nullptr, nullptr, 3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);
 		return;
 	}
 #endif
@@ -2750,16 +2871,16 @@ void UpdatePromptActive(PROMPT* pprompt, JOY* pjoy)
         if ((prk == PRK_MemcardChooseSaveSlot ||
              prk == PRK_MemcardChooseLoadSlot) &&
             promptResponses != nullptr &&
-            pprompt->irespk >= 0 && pprompt->irespk < SAVE_SLOT_COUNT)
+            pprompt->irespk >= 0 && pprompt->irespk < SAVE_SLOT_ROWS)
         {
             const RESPK response = promptResponses[pprompt->irespk];
             int slot = -1;
 
-            for (int i = 0; i < SAVE_SLOT_COUNT; ++i)
+            for (int row = 0; row < SAVE_SLOT_ROWS; ++row)
             {
-                if (s_arespkSlots[i] == response)
+                if (s_arespkSlots[row] == response)
                 {
-                    slot = i;
+                    slot = IslotOfRow(row);
                     break;
                 }
             }
@@ -2788,6 +2909,25 @@ void CancelPrompt(PROMPT* pprompt)
 {
     if (pprompt == nullptr)
         return;
+
+#if defined(CANE_SAFEHOUSE)
+    if (pprompt->prk == PRK_ShCloud)
+    {
+        CancelShCloud(pprompt);
+        return;
+    }
+    if (FSlotPrompt(pprompt->prk) && FShCloudUploadPick())
+    {
+        // (no save picked for the upload: the slot menu as it was)
+        const int selection = pprompt->irespk;
+        ShCloudUploadPicked(pprompt, -1);
+        s_fShSlotPaging = true;
+        SetPromptPrk(pprompt);
+        s_fShSlotPaging = false;
+        pprompt->irespk = selection;
+        return;
+    }
+#endif
 
     switch (pprompt->prk)
     {

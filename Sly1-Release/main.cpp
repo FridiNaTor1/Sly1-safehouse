@@ -26,6 +26,7 @@
 #include "safehouse/skipcut.h"
 #include "safehouse/launcher.h"
 #include "safehouse/debugmenu.h"
+#include "safehouse/shadownet.h"
 #endif
 #include <atomic>
 #include <chrono>
@@ -307,6 +308,8 @@ void RunGameFrame()
 #if defined(CANE_SAFEHOUSE)
         ShDrawSkipCut();
         ShDrawDebug();
+        ShSpeedrunFrame();   // (safehouse/shadownet.h: speedrunner mode's end triggers, the submission's answer)
+        ShDrawSpeedrun();
 #endif
     }
 #if defined(CANE_SAFEHOUSE)
@@ -644,6 +647,7 @@ int RunApplication(const std::vector<std::string>& arguments)
         RefreshContentPackage(cane::DataDirectory());
 		if (const int toolResult = StartMods(); toolResult >= 0)
 			return toolResult;
+		ShSpeedrunInit();   // (safehouse/shadownet.h: the launcher's speedrunner mode)
 		if (FShArgument("--gl-selftest"))
 			return ShGlSelfTest();
 #else

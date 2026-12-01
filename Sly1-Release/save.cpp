@@ -1121,6 +1121,20 @@ bool SaveCurrentGameToDisk(SAVEDATA* psaveData)
     return true;
 }
 
+#if defined(CANE_SAFEHOUSE)
+void ShReloadSaveSlot(SAVEDATA* psaveData, int slot)
+{
+    if (psaveData == nullptr || slot < 0 || slot >= SAVE_SLOT_COUNT)
+        return;
+    VIDEOSAVESETTINGS legacy{};
+    bool hasLegacy = false;
+    if (!ReadSaveSlot(slot, &psaveData->saveData[slot], &legacy, &hasLegacy))
+        psaveData->saveData[slot] = {};
+    if (psaveData->pgsAttractSave == nullptr && psaveData->saveData[slot].dt > 0.0f)
+        psaveData->pgsAttractSave = &psaveData->saveData[slot];
+}
+#endif
+
 bool DeleteSaveSlotFromDisk(SAVEDATA* psaveData, int slot)
 {
     if (psaveData == nullptr || slot < 0 || slot >= SAVE_SLOT_COUNT)

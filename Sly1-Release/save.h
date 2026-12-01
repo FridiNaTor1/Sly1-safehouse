@@ -2,7 +2,14 @@
 #include "blot.h"
 #include "game.h"
 
+#if defined(CANE_SAFEHOUSE)
+// (SafeHouse) 30 slots, slot1.sav .. slot30.sav, shown six at a time: the slot menus' pages (L1 / R1, prompt.cpp)
+inline constexpr int SAVE_SLOT_COUNT = 30;
+#else
 inline constexpr int SAVE_SLOT_COUNT = 6;
+#endif
+inline constexpr int SAVE_SLOT_ROWS = 6;   // the slot menus' rows (s_arespkSlots' slots)
+inline constexpr int SAVE_SLOT_PAGES = SAVE_SLOT_COUNT / SAVE_SLOT_ROWS;
 
 enum SAVEMENUSTATE
 {
@@ -73,6 +80,10 @@ bool DeleteSaveSlotFromDisk(SAVEDATA* psaveData, int slot);
 void AutosaveCurrentGame(SAVEDATA* psaveData);
 void SetSaveManagerState(SAVEDATA* psavedata, SAVEMENUSTATE state);
 int  LoadCurrentSave(SAVEDATA* psaveData);
+#if defined(CANE_SAFEHOUSE)
+// (SafeHouse, ShadowNet Cross-Saves: a downloaded save) slot read again from its file
+void ShReloadSaveSlot(SAVEDATA* psaveData, int slot);
+#endif
 
 extern SAVEDATA g_saveData;
 extern SAVEBLOT g_autosave;
