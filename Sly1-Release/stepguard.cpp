@@ -1,4 +1,7 @@
 #include "stepguard.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 #include "jt.h"
 #include "hide.h"
 #include "rwm.h"
@@ -940,6 +943,10 @@ void GetStepguardOnFinalPathSegment(STEPGUARD* pstepguard, int* pfFinalSegment)
 
 void UpdateStepguard(STEPGUARD* pstepguard, float dt)
 {
+#if defined(CANE_SAFEHOUSE)
+    // (local co-op: the guard deals with the nearest player: safehouse/coop.h)
+    ShCoopScope coopScope(IplayerShCoopNear(pstepguard, pstepguard->xf.posWorld.x, pstepguard->xf.posWorld.y, pstepguard->xf.posWorld.z));
+#endif
     UpdateStep(pstepguard, dt);
 
     if (pstepguard->fRebindEnemy != 0)
@@ -2740,6 +2747,11 @@ SO* PsoEnemyStepguard(STEPGUARD* pstepguard)
     if (psoEnemy == nullptr) {
         if (pstepguard->fEnemyExternal == 0) {
             psoEnemy = (SO*)PpoCur();
+#if defined(CANE_SAFEHOUSE)
+            // (local co-op: the nearest player's Sly: safehouse/coop.h)
+            if (SO* psoCoop = PsoShCoopGuardEnemy(pstepguard))
+                psoEnemy = psoCoop;
+#endif
         }
         else {
             psoEnemy = pstepguard->psoEnemyExternal;

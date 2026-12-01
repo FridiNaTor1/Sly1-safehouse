@@ -1,4 +1,7 @@
 #include "coin.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 #include "target.h"
 #include "chkpnt.h"
 #include "acr.h"
@@ -592,6 +595,11 @@ int FAbsorbDprizeWkr(DPRIZE* pdprize, WKR* pwkr)
 
 void UpdateDprize(DPRIZE* pdprize, float dt)
 {
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: a prize deals with its collector, or else the nearest player: safehouse/coop.h)
+	const int iplayerOwner = IplayerShCoopOwner(pdprize);
+	ShCoopScope coopScope(iplayerOwner >= 0 ? iplayerOwner : IplayerShCoopNear(pdprize, pdprize->xf.posWorld.x, pdprize->xf.posWorld.y, pdprize->xf.posWorld.z));
+#endif
 	UpdateAlo(pdprize, dt);
 
 	glm::vec3 normal;
@@ -811,6 +819,16 @@ void SetDprizeDprizes(DPRIZE* pdprize, DPRIZES dprizes)
 
 	if (dprizes != DPRIZES_Normal && dprizes != DPRIZES_Lose)
 		pdprize->pvtlo->pfnSetLoParent(pdprize, nullptr);
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: the player collecting it: its flight and its count stay theirs)
+	if (dprizes == DPRIZES_Attract || dprizes == DPRIZES_Collect)
+	{
+		if (IplayerShCoopOwner(pdprize) < 0)
+			ShCoopSetOwner(pdprize, IplayerShCoopCur());
+	}
+	else if (dprizes == DPRIZES_Normal || dprizes == DPRIZES_Removed)
+		ShCoopSetOwner(pdprize, -1);
+#endif
 
 	const DPRIZES dprizesPrev = pdprize->dprizes;
 

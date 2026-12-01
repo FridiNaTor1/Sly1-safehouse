@@ -3,6 +3,9 @@
 #endif
 
 #include "sound.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 #include "safehouse/mods.h"
 #include "alo.h"
 #include "lo.h"
@@ -672,6 +675,12 @@ const glm::vec3* PposSoundEar()
 
 float SDistSoundEar(const glm::vec3& posEar, const glm::vec3& posSound)
 {
+#if defined(CANE_SAFEHOUSE)
+	// (local co-op: a sound is heard by the nearest player: safehouse/coop.h)
+	float sCoop = 0.0f;
+	if (FShCoopSoundDist(&posSound.x, &sCoop))
+		return sCoop;
+#endif
 	const glm::vec3 displacement = posSound - posEar;
 	const LOOKK lookk = g_pcm != nullptr ? LookkCurCplook(&g_pcm->cplook) : LOOKK_Nil;
 	if (g_pcm == nullptr || FActiveCplcy(static_cast<CPLCY*>(&g_pcm->cplook)) == 0 ||
@@ -4290,10 +4299,14 @@ void CalculateVolPan(float sDist, glm::vec3* pposSound, float* pvol, float* ppan
 			float side = 0.0f;
 			if (g_pcm != nullptr)
 			{
-				const glm::vec3 displacement = *pposSound - g_pcm->pos;
+				glm::vec3 posCam = g_pcm->pos, vRight = g_pcm->mat[1];
+#if defined(CANE_SAFEHOUSE)
+				ShCoopSoundPan(&pposSound->x, &posCam.x, &vRight.x);   // (local co-op: the nearest player's camera)
+#endif
+				const glm::vec3 displacement = *pposSound - posCam;
 				const float lengthSquared = glm::dot(displacement, displacement);
 				if (lengthSquared > 0.00000001f)
-					side = glm::dot(displacement / std::sqrt(lengthSquared), g_pcm->mat[1]);
+					side = glm::dot(displacement / std::sqrt(lengthSquared), vRight);
 			}
 			*ppan = -side * 0.7f * (1.0f - attenuation);
 			*pvol = uvol * attenuation;

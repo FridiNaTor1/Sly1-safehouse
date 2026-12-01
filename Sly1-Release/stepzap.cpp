@@ -1,4 +1,7 @@
 #include "stepzap.h"
+#if defined(CANE_SAFEHOUSE)
+#include "safehouse/coop.h"
+#endif
 #include <cstdio>
 #include "cm.h"
 #include "jt.h"
@@ -898,6 +901,9 @@ void RenderJtSelfZap(JT* pjt, CM* pcm, RO* pro)
     }
 
     glm::vec4 colorOverride = g_rgbaCel;
+#if defined(CANE_SAFEHOUSE)
+    ShCoopTintCel(pjt, &colorOverride.r);   // (local co-op: each player's Sly outlined in their colour)
+#endif
 
     if (pjt->fFlash != 0)
     {
