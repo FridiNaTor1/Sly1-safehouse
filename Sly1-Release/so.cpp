@@ -1692,7 +1692,7 @@ void AddSoWaterAcceleration(SO* pso, WATER* pwater, float dt)
 
 		normalBasis[2] = normalSurface;
 
-		GetNormalVectors(&normalSurface, &normalBasis[0], &normalBasis[1], &g_normalX);
+		GetNormalVectors(&normalSurface, &normalBasis[0], &g_normalX, &g_normalZ);
 		WarpWrTransform(pwater->globset.pwrbgFirst->pwr, 50.0f, &posSurface, &normalBasis, nullptr, &normalBasis, nullptr);
 
 		normalSurface = glm::cross(normalBasis[0], normalBasis[1]);
