@@ -63,7 +63,7 @@ void CreateStuck(RIP* pripSrc, ALO* paloRender, SO* psoOther, glm::vec3* ppos, g
     pstuck->clqScale.g2 = -stuckScale;
 
     glm::mat3 matNormal;
-    GetNormalVectors(pnormal, &matNormal[0], &matNormal[1], &g_normalX);
+    GetNormalVectors(pnormal, &matNormal[0], &g_normalX, &g_normalZ);
     matNormal[2] = *pnormal;
 
     glm::vec3 eul(0.0f, 0.0f, GRandInRange(0.0f, glm::two_pi<float>()));
