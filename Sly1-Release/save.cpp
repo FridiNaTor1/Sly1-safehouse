@@ -22,10 +22,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <iterator>
+#include <string_view>
 
 namespace
 {
@@ -1051,6 +1054,41 @@ void AutosaveCurrentGame(SAVEDATA* psaveData)
         g_autosave.pvtblot->pfnShowBlot(&g_autosave);
 }
 
+#ifdef CANE_MULTIPLAYER
+// GL_RENDERER tokens of Braswell, Bay Trail, Apollo Lake and Gemini Lake iGPUs, plus Mesa's software rasterizers. A token
+// must not be followed by another digit: "HD Graphics 400" is not HD Graphics 4000. CANE_PERF_PRESET=low|default decides
+// instead when it is set.
+static bool FLowEndRenderer()
+{
+	if (const char* preset = std::getenv("CANE_PERF_PRESET"))
+	{
+		if (std::strcmp(preset, "low") == 0)
+			return true;
+		if (std::strcmp(preset, "default") == 0)
+			return false;
+	}
+
+	const char* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+	if (renderer == nullptr)
+		return false;
+
+	constexpr std::string_view tokens[] = {
+		"HD Graphics 400", "HD Graphics 405", "HD Graphics 500", "HD Graphics 505", "UHD Graphics 600", "UHD Graphics 605",
+		"(BSW)", "(BYT)", "(APL)", "(GLK)", "llvmpipe", "softpipe" };
+	const std::string_view name(renderer);
+
+	for (std::string_view token : tokens)
+		for (size_t at = name.find(token); at != std::string_view::npos; at = name.find(token, at + 1))
+		{
+			const size_t end = at + token.size();
+			if (end == name.size() || name[end] < '0' || name[end] > '9')
+				return true;
+		}
+
+	return false;
+}
+#endif
+
 void StartupSaveData(SAVEDATA* psaveData)
 {
     if (psaveData == nullptr)
@@ -1087,6 +1125,15 @@ void StartupSaveData(SAVEDATA* psaveData)
 		settings.frameRate = ContentFrameRate();
 		settings.autoIconify = 0;
 		SetDefaultAudioSettings(settings);
+#ifdef CANE_MULTIPLAYER
+		// The first start only; settings that exist stay as they are.
+		if (FLowEndRenderer())
+		{
+			settings.internalResolutionHeight = 480;
+			settings.msaaEnabled = 0;
+			std::cout << "Slow graphics processor: internal resolution 480p, no antialiasing" << std::endl;
+		}
+#endif
 		ApplySavedVideoSettings(settings);
 		SaveSystemSettings();
 	}
