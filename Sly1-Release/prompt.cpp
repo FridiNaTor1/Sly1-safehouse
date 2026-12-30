@@ -1368,8 +1368,13 @@ void SetPromptPrk(PROMPT* pprompt)
 
         const RESPD& responseData = s_arespd[response];
         float itemWidth = 0.0f;
+#ifdef CANE_MULTIPLAYER
+        const bool ownText = cane::coop::onlineMenuLabel(response) != nullptr; // a session's own words are longer
+#else
+        const bool ownText = false;
+#endif
 
-        if (responseData.cpchz <= 0 || responseData.apchz == nullptr)
+        if (ownText || responseData.cpchz <= 0 || responseData.apchz == nullptr)
         {
             CRichText text(const_cast<char*>(AchzFromRespk(response)), pprompt->pfont);
             itemWidth = text.Dx();
