@@ -3110,8 +3110,11 @@ void DrawPrompt(PROMPT* pprompt)
 
         CRichText titleText(const_cast<char*>(promptTitle), pprompt->pfont);
 
+        // (broken into the lines SetPromptPrk measured before it is drawn: the Korean disc's Game Over is one of the
+        // titles longer than a line)
+        const float dyTitle = titleText.DyWrap(500.0f * promptScaleX);
         titleText.Draw(&textBox, nullptr);
-        y += titleText.DyWrap(500.0f * promptScaleX);
+        y += dyTitle;
 
         pprompt->pfont->PopScaling();
     }
