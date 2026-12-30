@@ -3,6 +3,7 @@
 #include "clock.h"
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/debugmenu.h"
+#include "safehouse/mouseinput.h"
 #endif
 
 namespace
@@ -39,7 +40,13 @@ void UpdateCpman(CPMAN* pcpman, CPDEFI* pcpdefi, JOY* pjoy, float dt)
         : (1.0f / 60.0f);
     const float dtCamera = (std::isfinite(dt) && dt > 0.0f) ? dt : dtReal;
 
-    if (!g_fDisableInput && glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS)
+#if defined(CANE_SAFEHOUSE)
+    // (not the click that brings the window to the front: mouseinput.h)
+    const bool fDrag = FMouseBindingHeld(MouseBindingFromButton(GLFW_MOUSE_BUTTON_LEFT));
+#else
+    const bool fDrag = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+#endif
+    if (!g_fDisableInput && fDrag)
     {
         const bool captureStarted = !s_fManualMouseCaptured ||
             glfwGetInputMode(window, GLFW_CURSOR) != GLFW_CURSOR_DISABLED;
