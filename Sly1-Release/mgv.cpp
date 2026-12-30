@@ -505,9 +505,10 @@ void RespawnMgvObject(MGV* pmgv, LO* plo)
         if (FIsBasicDerivedFrom(plo, CID_BREAK))
         {
             glm::vec3 velocity;
-            SetVectorCylind(&velocity,
-                GRandInRange(-3.1415927f, 3.1415927f),
-                GRandInRange(0.0f, 300.0f), 0.0f);
+            // One after the other: which argument a compiler evaluates first differs.
+            const float radVelocity = GRandInRange(-3.1415927f, 3.1415927f);
+            const float svVelocity = GRandInRange(0.0f, 300.0f);
+            SetVectorCylind(&velocity, radVelocity, svVelocity, 0.0f);
             palo->pvtalo->pfnSetAloVelocityVec(palo, &velocity);
 
             glm::vec3 angularVelocity(0.0f, 0.0f, GRandInRange(-1.0f, 1.0f));
