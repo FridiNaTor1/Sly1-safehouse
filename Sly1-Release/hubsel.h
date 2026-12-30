@@ -33,6 +33,9 @@ void PostHubSelLoad(HUBSEL* phubsel);
 void UpdateHubselUi(HUBSEL* phubsel);
 void UpdateHubselSelection(HUBSEL* phubsel, JOY* pjoy);
 void ConfirmHubselSelection(HUBSEL* phubsel);
+// Commit a destination already chosen by the party, retaining its native
+// first-visit episode sequence without creating another destination vote.
+bool StartHubselWorldEntry(HUBSEL* phubsel, GAMEWORLD gameWorld, bool unlockMovie=true);
 bool FHubselWorldAvailable(GAMEWORLD gameWorld);
 void SetupHubsel(HUBSEL* phubsel);
 //GOTTA COME BACK TO THIS WHEN DONE SOUND

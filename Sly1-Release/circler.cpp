@@ -31,7 +31,7 @@ void UpdateCircler(CIRCLER* pcircler, float dt)
     if (pcircler->sai.pshd == nullptr)
         return;
 
-    const float rad = RadNormalize(g_clock.t * pcircler->sw);
+    const float rad = RadNormalize(ParticlePresentationTime() * pcircler->sw);
 
     float s = 0.0f;
     float c = 0.0f;
@@ -48,7 +48,7 @@ float UCompleteCircler(CIRCLER* pcircler)
     constexpr float TWO_PI = 6.283185f;
     constexpr float INV_TWO_PI = 0.1591549f;
 
-    float angle = GModPositive(g_clock.t * pcircler->sw, TWO_PI);
+    float angle = GModPositive(ParticlePresentationTime() * pcircler->sw, TWO_PI);
     return angle * INV_TWO_PI;
 }
 

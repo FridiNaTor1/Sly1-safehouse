@@ -36,7 +36,7 @@ void ClonePo(PO* ppo, PO* ppoBase)
 	ppo->fLockBase = ppoBase->fLockBase;
 	ppo->posBasePrev = ppoBase->posBasePrev;
 	ppo->tWakeRipple = ppoBase->tWakeRipple;
-	ppo->pambWake = ppoBase->pambWake;
+	ppo->pambWake = nullptr;
 	ppo->pzi = ppoBase->pzi;
 	ppo->paloUseCharm = ppoBase->paloUseCharm;
 

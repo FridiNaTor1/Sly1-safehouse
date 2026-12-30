@@ -448,7 +448,8 @@ void StableSortRplZ(std::vector<RPL>& arpl, int crpl)
 // drawn once, and each draw callback appends at most one ROGL.
 int CountRopStreamRpl()
 {
-	return g_backGroundCount + g_backGroundBlendCount + g_blotContextCount +
+	return
+		g_backGroundCount + g_backGroundBlendCount + g_blotContextCount +
 		g_opaqueCount + g_cutOutBlendAddCount + g_cutOutCount + g_projVolumeCount +
 		g_opaqueAfterProjVolumeCount + g_cutOutAfterProjVolumeAddCount + g_cutOutAfterProjVolumeCount +
 		g_murkClearCount + g_murkOpaqueCount + g_murkFillCount +
@@ -1097,7 +1098,7 @@ void DrawSw(SW* psw, CM* pcm)
 		// DrawBlipg loads g_clock.t for curve age and g_clock.dtReal for the
 		// flying-strip displacement (retail instructions 0x0013B0E8 and
 		// 0x0013B140). Thus pause freezes lifetime without collapsing streaks.
-		glUniform1f(glslBlipCurrentTime, g_clock.t);
+		glUniform1f(glslBlipCurrentTime, ParticlePresentationTime());
 		glUniform1f(glslBlipDtFrame, g_clock.dtReal);
 		glUniformMatrix3fv(glslBlipCameraMat, 1, GL_FALSE, glm::value_ptr(g_pcm->mat));
 
@@ -1276,6 +1277,7 @@ void DrawDysh(RPL *prpl)
 	glm::mat4 matWorldToClip = g_uvToClip * pdysh->pshadowGen->matWorldToUv;
 #endif
 
+
 	glUniformMatrix4fv(glslDyshMatWorldClip, 1, GL_FALSE, glm::value_ptr(matWorldToClip));
 	glUniformMatrix4fv(glslDyshModel, 1, GL_FALSE, glm::value_ptr(prpl->ro.model));
 
@@ -1368,6 +1370,7 @@ private:
 };
 }
 
+
 void DrawGlob(RPL* prpl)
 {
 	DrawglForeignProgramGuard drawglGuard;
@@ -1383,7 +1386,7 @@ void DrawGlob(RPL* prpl)
 	// TV-light domain; PostTvContext clears it again.
 	if (g_ptvDrawContext != nullptr && pglob != nullptr &&
 		pglob->fThreeWay == 1 &&
-		pglob->pblot == static_cast<BLOT*>(g_ptvDrawContext))
+		(pglob->pblot == static_cast<BLOT*>(g_ptvDrawContext) || prpl->presentationTv == g_ptvDrawContext))
 	{
 		if (g_ptvDrawContext == &g_tvLeft)
 			prpl->ro.blotTvLight = 1;
@@ -1433,6 +1436,7 @@ void DrawGlob(RPL* prpl)
 	if (prpl->ro.warpType != WARP_NONE)
 		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, pglob->pwarpGlob->ssboState);
 
+
 	for (int i = 0; i < static_cast<int>(pglob->asubglob.size()); ++i)
 	{
 		SUBGLOB& sub = pglob->asubglob[i];
@@ -1460,6 +1464,7 @@ void DrawGlob(RPL* prpl)
 			pdrawgl->uvOffsets = glm::vec2(sai->tcx.du, sai->tcx.dv);
 
 		SHD* pshd = sub.pshd;
+
 
 		if (prpl->rp == RP_Translucent && pshd != nullptr)
 		{
@@ -1565,8 +1570,10 @@ void DrawGlob(RPL* prpl)
 		}
 
 		pdrawgl->unSelfIllum = sub.unSelfIllum;
-		pglob->PFNDRAW(sub.baseVertex, sub.firstIndex, sub.indexCount);
+		const auto pfndraw = prpl->presentationTv ? DrawTranslucent : pglob->PFNDRAW;
+		pfndraw(sub.baseVertex, sub.firstIndex, sub.indexCount);
 	}
+
 
 	PdrawglEdit();
 	pdrawgl->fSkin = 0;
@@ -1746,6 +1753,7 @@ void DrawMurkFill(int baseVertex, int firstIndex, int indexCount)
 	DrawGlobElements(baseVertex, firstIndex, indexCount);
 }
 
+
 void DrawTranslucent(int baseVertex, int firstIndex, int indexCount)
 {
 	GLboolean depthWriteWasEnabled = GL_TRUE;
@@ -1890,7 +1898,7 @@ void BuildBlipGroup(RPL* prplblip, BLIPGROUPDRAW* pgroup)
 			// VU1 evaluates every BLIP curve from the raw creation-time delta.
 			// Emitters may place a creation time slightly ahead of the current
 			// tick, so clamping here changes the first texture/color frame.
-			const float age = g_clock.t - pos.tCreated;
+			const float age = ParticlePresentationTime() - pos.tCreated;
 
 			const int frameOffset = static_cast<int>(evaluateClq(pblipg->clqTexture, age));
 			int tableIndex = static_cast<int>(extra.itex0) + frameOffset;
@@ -2011,6 +2019,7 @@ void DrawBlip(RPL* prplblip)
 	groupGpu.clqScale = glm::vec4(pblipg->clqScale.g0, pblipg->clqScale.g1, pblipg->clqScale.g2, 0.0f);
 	groupGpu.clqAlpha = glm::vec4(pblipg->clqAlpha.g0, pblipg->clqAlpha.g1, pblipg->clqAlpha.g2, 0.0f);
 	AppendStream(&blipStream, &groupGpu, sizeof(groupGpu), sizeof(groupGpu));
+
 
 	auto drawBatches = [&]()
 	{

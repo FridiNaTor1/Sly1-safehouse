@@ -223,6 +223,7 @@ struct DLE
 // Data list index
 struct DLI
 {
+    ~DLI();
 	// List address value
 	DL* m_pdl;
 	// Parent pointer value
@@ -232,6 +233,8 @@ struct DLI
 	// Pointer to next parent object
 	DLI* m_pdliNext;
 };
+
+void CheckDlIteratorLifetime();
 
 // Initializing list
 void InitDl(DL *pdl, int ibDle);

@@ -5,6 +5,8 @@
 void StartupBrx();
 // Returns a new static world object
 LO* PloNew(CID cid, SW *psw, ALO *paloParent, OID oid, int isplice);
+// Create a local particle group without authoritative collision registration.
+LO* PloNewPresentationRipg(SW* psw);
 // Returns index to LO stock container
 int IploFromStockOid(int oid);
 // Loads all the static world objects from the binary file

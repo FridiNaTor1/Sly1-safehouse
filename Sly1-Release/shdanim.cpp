@@ -127,9 +127,9 @@ SAI* PsaiFromSaaShd(SAA* psaa, SHD* pshd)
 
 int FUpdatableSaa(SAA* psaa)
 {
-    if (psaa->tUpdated != g_clock.t) 
+    if (psaa->tUpdated != ParticlePresentationTime())
     {
-        psaa->tUpdated = g_clock.t;
+        psaa->tUpdated = ParticlePresentationTime();
         return 1;
     }
 

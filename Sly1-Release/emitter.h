@@ -414,6 +414,7 @@ void ChooseEmitvVelocityAge(EMITV* pemitv, EMITVX* pemitvx, EMITO* pemito, int i
 void ChooseEmitVelocity(EMITVX* pemitvx, float uRandom, float rSvz, LM* plmSv, glm::vec3* pvecNormal, int iParticle, glm::vec3* pv);
 void ConvertEmitoPosVec(EMITO* pemito, glm::vec3* ppos, glm::vec3* pv);
 void UpdateEmitter(EMITTER* pemitter, float dt);
+void UpdateEmitterPresentation(EMITTER* pemitter, float dt);
 void InheritEmitterGrfzon(EMITTER* pemitter);
 void DeleteEmitter(EMITTER *pemitter);
 

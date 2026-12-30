@@ -904,6 +904,13 @@ void SetBinocAchzDraw(BINOC* pbinoc, char* pchz)
 
     // Timestamp when text was set (used for animations/fades?)
     pbinoc->tAchzSet = g_clock.t;
+    pbinoc->presentationTextAge = -1;
+}
+
+double BinocTextAge(const BINOC* pbinoc)
+{
+    return pbinoc->presentationTextAge >= 0 ? pbinoc->presentationTextAge :
+        std::max(0., double(g_clock.t - pbinoc->tAchzSet));
 }
 
 int FDoneBinocAchz(BINOC* pbinoc)
@@ -912,7 +919,7 @@ int FDoneBinocAchz(BINOC* pbinoc)
         return true;
 
     CRichText rt(pbinoc->achzDraw, pbinoc->pfont);
-    return static_cast<int>((g_clock.t - pbinoc->tAchzSet) * pbinoc->svch) >= rt.Cch();
+    return BinocTextAge(pbinoc) * pbinoc->svch >= rt.Cch();
 }
 
 void SetBinocLookat(BINOC* pbinoc, ALO* paloLookat)
@@ -2351,7 +2358,7 @@ void DrawBinoc(BINOC* pbinoc)
         CRichText rt(pbinoc->achzDraw, pbinoc->pfont);
 
         const int totalChars = rt.Cch();
-        int visibleChars = static_cast<int>((g_clock.t - pbinoc->tAchzSet) * pbinoc->svch);
+        int visibleChars = static_cast<int>(BinocTextAge(pbinoc) * pbinoc->svch);
         visibleChars = std::clamp(visibleChars, 0, totalChars);
 
         int scrollSegment = 0;
@@ -2373,7 +2380,7 @@ void DrawBinoc(BINOC* pbinoc)
             const float duration = t1 - t0;
 
             if (duration > 0.0f)
-                scrollInterpolation = ((g_clock.t - pbinoc->tAchzSet) - t0) / duration;
+                scrollInterpolation = float((BinocTextAge(pbinoc) - t0) / duration);
         }
 
         char achzPartial[512];

@@ -342,6 +342,7 @@ void SendSoMessage(SO* pso, MSGID msgid, void* pv);
 XP*  PxpFindSoGround(SO* psoRoot, SO* psoLeaf, int* pixpd);
 void SetSoNoGravity(SO* pso, int fNoGravity);
 void SetSoNoXpsAll(SO* pso, int fNoXpsAll);
+void SetSoNoXpsSelf(SO* pso, int fNoXpsSelf);
 void SetSoNoXpsCenter(SO* pso, int fNoXpsCenter);
 SO*  PsoFindSoPhysHook(SO* psoLeaf, int ib);
 int  FGetSoContactList(SO* pso, void* pvstate);

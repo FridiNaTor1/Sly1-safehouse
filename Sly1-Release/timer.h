@@ -32,6 +32,8 @@ void PostTimerLoad(TIMER *ptimer);
 void SetTimerTimers(TIMER *ptimer, TIMERS timers);
 void StopTimer(TIMER* ptimer);
 void RebuildTimerAchzDraw(TIMER* ptimer, float dt);
+void FormatTimerAchzDraw(TIMER* ptimer, int major, char separator, const char* zeroPadding, int minor);
+void RefreshTimerAchzDraw(TIMER* ptimer);
 void SetTimer(TIMER* ptimer, float dt);
 void SetTimerSpeed(TIMER* ptimer, float svt);
 void SetTimerThreshold(TIMER* ptimer, float dt, uint32_t rgba, PFNTN pfntn);

@@ -14,6 +14,12 @@ struct ASEGLABELMSG
 class ASEGA : public BASIC
 {
 	public:
+    bool presentationOnly = false;
+    // The initiating owner survives rootless clips and delayed frame events.
+    uint32_t callbackOwner = 0;
+    uint32_t personalHandsOffOwner = 0;
+    // Client: a hold recorded on a clip this machine never advances.
+    bool replicaHandsOff = false;
     struct ASEG* paseg;
     class ALO* paloRoot;
     float dtPause;

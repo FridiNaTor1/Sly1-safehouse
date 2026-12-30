@@ -1,6 +1,7 @@
 #include "step.h"
 #include "bbmark.h"
 #include "jt.h"
+#include "movetrig.h"
 #include <cstdio>
 
 STEP* NewStep()
@@ -441,7 +442,7 @@ void RotateStepToMat(STEP* pstep, glm::mat3& pmat)
 {
     RotateSoToMat(pstep, pmat);
 
-    float rad = atan2f(pmat[0][1], pmat[0][0]);
+    float rad = movetrig::atan2(pmat[0][1], pmat[0][0]);
 
     pstep->radJoy = rad;
     pstep->radTarget = rad;
@@ -593,7 +594,7 @@ void UpdateStepXfWorld(STEP* pstep)
     UpdateSoXfWorld(pstep);
 
     // radTarget and the STEP's authored facing are both in local space.
-    float currentRad = atan2f(pstep->xf.mat[0][1], pstep->xf.mat[0][0]);
+    float currentRad = movetrig::atan2(pstep->xf.mat[0][1], pstep->xf.mat[0][0]);
 
     // Difference between desired angle and current angle.
     float drad = RadNormalize(pstep->radTarget - currentRad);
@@ -812,7 +813,7 @@ void FixStepAngularVelocity(STEP* pstep)
 {
     glm::vec3 w = pstep->xf.w;
 
-    float radCur = atan2f(pstep->xf.mat[0][1], pstep->xf.mat[0][0]);
+    float radCur = movetrig::atan2(pstep->xf.mat[0][1], pstep->xf.mat[0][0]);
 
     RadSmooth(radCur, pstep->radTarget, 0.0f, &pstep->smpSpin, &w.z);
     SetAloAngularVelocityVec(pstep, &w);
@@ -825,14 +826,14 @@ void PredictStepPosition(STEP* pstep, float dtOffset, glm::vec3* ppos, glm::vec3
 
 void PredictStepRotation(STEP* pstep, float dtOffset, glm::mat3* pmat, glm::vec3* pw)
 {
-    float radCurrent = atan2f(pstep->xf.mat[0][1], pstep->xf.mat[0][0]);
+    float radCurrent = movetrig::atan2(pstep->xf.mat[0][1], pstep->xf.mat[0][0]);
 
     float sw = 0.0f;
     float rad = RadSmooth(radCurrent, pstep->radTarget, dtOffset, &pstep->smpSpin, &sw);
 
     *pmat = glm::mat3(
-        cosf(rad), sinf(rad), 0.0f,
-        -sinf(rad), cosf(rad), 0.0f,
+        movetrig::cos(rad), movetrig::sin(rad), 0.0f,
+        -movetrig::sin(rad), movetrig::cos(rad), 0.0f,
         0.0f, 0.0f, 1.0f
     );
 

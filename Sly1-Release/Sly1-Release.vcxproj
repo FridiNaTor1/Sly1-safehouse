@@ -236,6 +236,7 @@
     <ClCompile Include="circler.cpp" />
     <ClCompile Include="clip.cpp" />
     <ClCompile Include="clock.cpp" />
+    <ClCompile Include="clone.cpp" />
     <ClCompile Include="cm.cpp" />
     <ClCompile Include="cnvo.cpp" />
     <ClCompile Include="coin.cpp" />
@@ -531,6 +532,9 @@
     <ClInclude Include="circler.h" />
     <ClInclude Include="clip.h" />
     <ClInclude Include="clock.h" />
+    <ClInclude Include="clone.h" />
+    <ClInclude Include="movetrig.h" />
+    <ClInclude Include="playertarget.h" />
     <ClInclude Include="cm.h" />
     <ClInclude Include="cnvo.h" />
     <ClInclude Include="coin.h" />

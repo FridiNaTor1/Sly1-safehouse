@@ -89,7 +89,7 @@ void CloneSm(SM* psm, SM* psmBase)
 	psm->csmt = psmBase->csmt;
 	psm->asmt = psmBase->asmt;
 	psm->fDefault = psmBase->fDefault;
-	psm->dlSma = psmBase->dlSma;
+    InitDl(&psm->dlSma, offsetof(SMA, dleSm));
 }
 
 void SetSmFDefault(SM* psm, int fDefault)
@@ -126,7 +126,13 @@ void PostSmLoad(SM* psm)
 {
 	PostLoLoad(psm);
 	if (psm->fDefault != 0)
-		PostSwCallback(psm->psw, (PFNMQ)PostSmLoadCallback, psm, MSGID_callback, nullptr);
+	{
+        // Client worlds do not execute the authoritative callback queue.
+        // Private portrait defaults (including eyelid controllers) must be
+        // installed locally once their cloned hierarchy has been assembled.
+        if(psm->presentationOnly) PostSmLoadCallback(psm,MSGID_callback,nullptr);
+        else PostSwCallback(psm->psw, (PFNMQ)PostSmLoadCallback, psm, MSGID_callback, nullptr);
+    }
 }
 
 void PostSmLoadCallback(SM* psm, MSGID msgid, void* pvData)
@@ -142,6 +148,24 @@ void PostSmLoadCallback(SM* psm, MSGID msgid, void* pvData)
 	}
 
 	ALO* paloRoot = nullptr;
+
+    if(psm->presentationOnly) {
+        auto* hierarchy=psm->paloParent;
+        while(hierarchy && hierarchy->paloParent && hierarchy->paloParent->presentationOnly)
+            hierarchy=hierarchy->paloParent;
+        if(!paseg || !hierarchy) return;
+        const auto find=[&](auto&& self,ALO* actor,unsigned depth)->ALO* {
+            if(!actor || !actor->presentationOnly || depth>128) return nullptr;
+            if(FMatchesLoName(actor,OID(paseg->oidRoot))) return actor;
+            for(auto* child=actor->dlChild.ploFirst;child;child=child->dleChild.ploNext)
+                if(FIsBasicDerivedFrom(child,CID_ALO))
+                    if(auto* target=self(self,static_cast<ALO*>(child),depth+1)) return target;
+            return nullptr;
+        };
+        paloRoot=find(find,hierarchy,0);
+        if(paloRoot) PsmaApplySm(psm,paloRoot,OID_Nil,0);
+        return;
+    }
 
 	if (paseg != nullptr && paseg->oidRoot != OID_Nil)
 		paloRoot = reinterpret_cast<ALO*>(PloFindSwNearest(psm->psw, (OID)paseg->oidRoot, psm));
@@ -185,7 +209,7 @@ SMA* PsmaApplySm(SM* psm, ALO* paloRoot, OID oidInitialState, GRFAPL grfapl)
 		&psmaRaw
 	};
 
-	HandleLoSpliceEvent(psm, 17, 1, apv);
+	if(!paloRoot || !paloRoot->presentationOnly) HandleLoSpliceEvent(psm, 17, 1, apv);
 
 	return psma.get();
 }
@@ -229,6 +253,7 @@ int  OidFromSmIsms(SM* psm, int isms)
 
 void RetractSma(SMA* psma)
 {
+    const bool presentation=psma && psma->paloRoot && psma->paloRoot->presentationOnly;
 	if (psma == nullptr)
 		return;
 
@@ -261,7 +286,7 @@ void RetractSma(SMA* psma)
 	if (it != psw->smaOwners.end())
 		psw->smaOwners.erase(it);
 
-	HandleLoSpliceEvent(psm, 18, 0, nullptr);
+	if(!presentation) HandleLoSpliceEvent(psm, 18, 0, nullptr);
 }
 
 void SetSmaGoal(SMA* psma, OID oid)
@@ -691,6 +716,7 @@ void SubscribeSmaStruct(SMA* psma, LO* plo)
 
 void NotifySmaSpliceOnEnterState(SMA* psma, int ismsFrom, int ismsTo)
 {
+    if(psma->paloRoot && psma->paloRoot->presentationOnly) return;
 	OID oidStateFrom = OID_Nil;
 	OID oidStateTo = OID_Nil;
 

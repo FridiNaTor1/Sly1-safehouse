@@ -327,7 +327,8 @@ void UpdateUi(UI* pui)
             break;
 
         const bool fPausePressed = pjoy->IsPressed(BTN_START);
-        const bool fControllerMissing = pjoy->joys == JOYS_Searching && g_clock.t >= 5.0f;
+        const bool fControllerMissing = pjoy->joys == JOYS_Searching && g_clock.t >= 5.0f
+            ;
 
         if (fPausePressed || fControllerMissing)
         {

@@ -14,7 +14,8 @@ WORLDLEVEL WorldLevelForWmDisplay()
     // The Hideout has no currently occupied level on the selected world's
     // map.  Retail uses the extra map slot (10) there; gameplay uses the
     // actual current level so selecting it closes the map.
-    if (g_ui.uisPlaying == UIS_Hub)
+    if (g_ui.uisPlaying == UIS_Hub
+        )
         return static_cast<WORLDLEVEL>(10);
 
     return g_pgsCur->worldLevelCur;
@@ -904,8 +905,7 @@ void OnWmcActive(WMC* pwmc, int fActive)
             if (pwm->pasegClose != nullptr)
                 SetBlotDtDisappear(pwmc, pwm->pasegClose->tMax);
 
-            RemoveGrfusr(1);
-            SetUiUis(&g_ui, (UIS)3);
+            { RemoveGrfusr(1);SetUiUis(&g_ui, (UIS)3); }
 
             if ((g_pgsCur->gameWorldCur << 8 | g_pgsCur->worldLevelCur) == 776)
             {
@@ -956,9 +956,8 @@ void OnWmcActive(WMC* pwmc, int fActive)
 
     pwmc->pvtblot->pfnShowBlot(pwmc);
 
-    AddGrfusr(1);
     g_joy.StartJoySelection();
-    SetUiUis(&g_ui, (UIS)7);
+    { AddGrfusr(1);SetUiUis(&g_ui, (UIS)7); }
 
     pwmc->fActive = true;
 }

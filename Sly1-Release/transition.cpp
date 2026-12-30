@@ -206,6 +206,13 @@ std::filesystem::path LevelPath(const LEVELINFO& levelInfo, const std::string& c
 
 }
 
+std::filesystem::path GameLevelPath(const std::string& level)
+{
+    auto* info = PlevelinfoFromLevelName(level);
+    if (!info) throw std::runtime_error("Unknown co-op level: " + level);
+    return LevelPath(*info, {});
+}
+
 void CTransition::ResetWorld(int nParam)
 {
     SetMasterVolume(0.0f);

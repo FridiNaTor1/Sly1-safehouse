@@ -6,6 +6,7 @@
 #include "target.h"
 #include "missile.h"
 #include "frame.h"
+#include "playertarget.h"
 
 BOMB*NewBomb()
 {
@@ -405,12 +406,13 @@ void AdjustBombNewXp(BOMB* pbomb, XP* pxp, int ixpd)
     }
     else
     {
-        PO* ppoCur = PpoCur();
+        // Contact bombs detonate on whichever player they strike.
+        bool fPlayerImpact = false;
 
-        if (ppoCur == nullptr)
-            return;
+        for (PO* ppoCur : ApoPlayers(pbomb->psw))
+            fPlayerImpact = fPlayerImpact || FFindLoParent(psoImpact, ppoCur);
 
-        if (!FFindLoParent(psoImpact, ppoCur))
+        if (!fPlayerImpact)
             return;
     }
 
@@ -584,7 +586,9 @@ void DetonateBomb(BOMB* pbomb)
 
         if (!pbomb->fTouchDamage && pso->bspc.absp.size() != 0) {
             WKR wkrIntersect{};
-            const float radius = pso->paloRoot == ppo ? pbomb->sDetonateRadiusJt : pbomb->sDetonateRadius;
+            const float radius = FTargetAllPlayers()
+                ? (FIsPlayerPo(pso->paloRoot) ? pbomb->sDetonateRadiusJt : pbomb->sDetonateRadius)
+                : (pso->paloRoot == ppo ? pbomb->sDetonateRadiusJt : pbomb->sDetonateRadius);
 
             if (!CsbiIntersectSphereBsp(&pbomb->posDetonate, radius, pso->bspc.cbspFull, pso->bspc.absp.data(), nullptr, &pso->geomWorld, 1, reinterpret_cast<SBI*>(&wkrIntersect)))
                 continue;

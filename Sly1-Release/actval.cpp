@@ -41,6 +41,9 @@ void CloneActval(ACTVAL* pactval, ACTVAL* pactvalBase)
     pactval->matScale = pactvalBase->matScale;
     pactval->cgPoses = pactvalBase->cgPoses;
     pactval->agPoses = pactvalBase->agPoses;
+    if (pactvalBase->palo != nullptr && pactval->palo != nullptr &&
+        pactval->agPoses == pactvalBase->palo->globset.agPosesOrig.data())
+        pactval->agPoses = pactval->palo->globset.agPosesOrig.data();
 }
 
 void GetActvalPositionGoal(ACTVAL* pactval, float dtOffset, glm::vec3* ppos, glm::vec3* pv)

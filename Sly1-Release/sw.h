@@ -14,7 +14,7 @@ constexpr int AXIS_COUNT = 3;
 constexpr int MAX_ROOT_OBJECTS = 256;
 constexpr int BOUNDS_PER_OBJECT = 2;
 constexpr int BOUNDS_PER_AXIS = MAX_ROOT_OBJECTS * BOUNDS_PER_OBJECT;
-constexpr int MAX_OXA = 256;
+constexpr int MAX_OXA = MAX_ROOT_OBJECTS;
 constexpr int AAOXF_COUNT = MAX_ROOT_OBJECTS * MAX_ROOT_OBJECTS;
 // Number of entries in the world's shared RIP slot heap.  All RIP subtypes
 // compete for these slots, matching SW::slotheapRip in the original engine.

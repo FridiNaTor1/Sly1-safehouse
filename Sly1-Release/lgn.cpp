@@ -104,15 +104,16 @@ void CloneLgn(LGN* plgn, LGN* plgnBase)
 
 	// Clone the XP pointer pxpZap
 	plgn->pxpZap = plgnBase->pxpZap;
+	plgn->palo = plgnBase->palo;
 }
 
-void PostLgnLoad(LGN* plgn)
+static void PostLgnLoadInitial(LGN* plgn, OID initialState)
 {
 	PostSuvLoad(plgn);
 
 	SnipAloObjects(plgn, 10, s_asnipLgn);
 
-	plgn->psma = PsmaApplySm(plgn->psm, plgn, OID_Nil, 0);
+	plgn->psma = PsmaApplySm(plgn->psm, plgn, initialState, 0);
 
 	CreateAloActadj(plgn->paloGut, 5, &plgn->pactadjGut);
 
@@ -130,6 +131,21 @@ void PostLgnLoad(LGN* plgn)
 
 	g_lgnr.uAlpha = 0;
 	g_lgnr.pshd = PshdFindShader((OID)874);
+}
+
+void PostLgnLoad(LGN* plgn)
+{
+	PostLgnLoadInitial(plgn, OID_Nil);
+}
+
+void PostLgnLoadClone(LGN* plgn)
+{
+    // Only the authored actor runs the shared entrance script.
+	// The last SNIP searches the world for a detached visual. Duplicate OIDs
+	// are expected in co-op; retain the explicitly cloned allocation.
+	auto* visual = plgn->palo;
+	PostLgnLoadInitial(plgn, static_cast<OID>(863));
+	plgn->palo = visual;
 }
 
 void UpdateLgnActive(LGN* plgn, JOY* pjoy, float dt)
@@ -183,7 +199,8 @@ void UpdateLgnActive(LGN* plgn, JOY* pjoy, float dt)
 		return;
 
 	JOY* pjoyAim = plgn->lgns == LGNS_Zap ? &g_joyZero : pjoy;
-	UpdateLgnrAim(&g_lgnr, pjoyAim);
+	LGNR* reticle = &g_lgnr;
+	UpdateLgnrAim(reticle, pjoyAim);
 
 	glm::mat3 matPlatform;
 	matPlatform[2] = glm::normalize(glm::vec3(plgn->xf.matWorld[2]));
@@ -204,7 +221,7 @@ void UpdateLgnActive(LGN* plgn, JOY* pjoy, float dt)
 		plgn->paloPlatform->pvtalo->pfnRotateAloToMat(plgn->paloPlatform, &matPlatform);
 
 	glm::vec3 posAimWorld;
-	ConvertLgnrScreenToWorld(g_pcm, g_lgnr.posScreen, &posAimWorld);
+	ConvertLgnrScreenToWorld(g_pcm, reticle->posScreen, &posAimWorld);
 
 	glm::vec3 directionTurret = posAimWorld - glm::vec3(plgn->paloTurret->xf.posWorld);
 
@@ -593,12 +610,12 @@ void DrawLgnr(LGNR* plgnr)
 		glm::scale(glm::mat4(1.0f), glm::vec3(48.0f, -48.0f, 1.0f)) *
 		glm::translate(glm::mat4(1.0f), glm::vec3(-0.5f, -0.5f, 0.0f));
 
+	// GS RGBA uses 0x80 as 1.0. Retail writes RGB=0xff and A=uAlpha*0x80.
+	constexpr float kGsColorScale = 1.0f / 128.0f;
 	glBlotShader.Use();
 	glUniformMatrix4fv(u_projectionLoc, 1, GL_FALSE, glm::value_ptr(g_gl.blotProjection));
 	glUniformMatrix4fv(u_modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 	glUniform4f(uvRectLoc, 0.0f, 0.0f, 1.0f, 1.0f);
-	// GS RGBA uses 0x80 as 1.0. Retail writes RGB=0xff and A=uAlpha*0x80.
-	constexpr float kGsColorScale = 1.0f / 128.0f;
 	glUniform4f(blotColorLoc,
 		255.0f * kGsColorScale,
 		255.0f * kGsColorScale,

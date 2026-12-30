@@ -41,6 +41,7 @@ void*GetTankTanks(TANK* ptank);
 void SetfAllowEject(TANK* ptank, int fAllowEject);
 void*GetfAllowEject(TANK* ptank);
 void PostTankLoad(TANK* ptank);
+void PostTankLoadClone(TANK* ptank);
 void UpdateTank(TANK* ptank, float dt);
 void UpdateTankDriveTarget(TANK* ptank);
 void UseTankCharm(TANK* ptank);

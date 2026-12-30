@@ -16,6 +16,7 @@
 #include "alarm.h"
 #include "target.h"
 #include "decoy.h"
+#include "steppower.h"
 #include "ub.h"
 #include "gomer.h"
 
@@ -898,7 +899,7 @@ void UpdateStepguardAI(STEPGUARD* pstepguard)
     if (pstepguard->fLockState != 0 || pstepguard->fExternalAI != 0)
         return;
 
-    if (g_pjt != nullptr && g_pjt->fStun != 0)
+    if (FJtStunActive(pstepguard->psw))
         return;
 
     while (true)
@@ -970,14 +971,15 @@ void UpdateStepguard(STEPGUARD* pstepguard, float dt)
         {
             SO* psoEnemy = pstepguard->pvtstepguard->pfnPsoEnemyStepguard(pstepguard);
 
-            // If this guard normally targets Sly, allow it to switch to Sly's
-            // currently active decoy.
-            if (g_pjt != nullptr &&
-                psoEnemy == g_pjt &&
-                g_pjt->pdecoy != nullptr &&
-                FIsLoInWorld(g_pjt->pdecoy))
+            // The decoy belongs to the Sly this guard targets. World AI has
+            // no scoped player, so g_pjt alone would only lure for the host.
+            JT* pjtEnemy = g_pjt;
+            if (pjtEnemy != nullptr &&
+                psoEnemy == pjtEnemy &&
+                pjtEnemy->pdecoy != nullptr &&
+                FIsLoInWorld(pjtEnemy->pdecoy))
             {
-                SetStepguardEnemyBound(pstepguard, g_pjt->pdecoy);
+                SetStepguardEnemyBound(pstepguard, pjtEnemy->pdecoy);
 
                 if (pstepguard->pvtstepguard->pfnFDetectStepguard(pstepguard) == 0)
                 {
@@ -993,7 +995,7 @@ void UpdateStepguard(STEPGUARD* pstepguard, float dt)
                         STEPGUARD* pstepguardOther = psgg->apstepguard[i];
 
                         if (pstepguardOther != nullptr && pstepguardOther != pstepguard)
-                            SetStepguardEnemyBound(pstepguardOther, g_pjt->pdecoy);
+                            SetStepguardEnemyBound(pstepguardOther, pjtEnemy->pdecoy);
                     }
                 }
             }
@@ -2954,15 +2956,16 @@ void UpdateStepguardEffect(STEPGUARD* pstepguard)
 
     // Prevent Sly's current attack contact from immediately triggering the
     // guard's attached effect objects.
-    if (pstepguard->fBypassEffectHitSuppression == 0 && g_pjt != nullptr && (enemy == reinterpret_cast<SO*>(g_pjt) || enemy == pstepguard->psoEnemyBound))
+    JT* pjtEnemy = g_pjt;
+    if (pstepguard->fBypassEffectHitSuppression == 0 && pjtEnemy != nullptr && (enemy == reinterpret_cast<SO*>(pjtEnemy) || enemy == pstepguard->psoEnemyBound))
     {
-        TARGET* target = g_pjt->ptargetCur;
+        TARGET* target = pjtEnemy->ptargetCur;
 
         if (target != nullptr && target->paloParent != nullptr && target->paloParent->paloRoot == pstepguard)
         {
-            const bool recentSweep = g_pjt->jtcs > JTCS_SweepInit && g_pjt->jtcs < JTCS_Max && g_clock.t - g_pjt->tJtcs < 0.25f;
-            const bool recentRush = g_pjt->jts == JTS_Rush && g_clock.t - g_pjt->tJts < 0.25f;
-            const bool recentThrownJump = g_pjt->jtbs > JTBS_Jump_Thrown && g_pjt->jtbs < JTBS_Jump_Target && g_clock.t - g_pjt->tJtbs < 0.25f;
+            const bool recentSweep = pjtEnemy->jtcs > JTCS_SweepInit && pjtEnemy->jtcs < JTCS_Max && g_clock.t - pjtEnemy->tJtcs < 0.25f;
+            const bool recentRush = pjtEnemy->jts == JTS_Rush && g_clock.t - pjtEnemy->tJts < 0.25f;
+            const bool recentThrownJump = pjtEnemy->jtbs > JTBS_Jump_Thrown && pjtEnemy->jtbs < JTBS_Jump_Target && g_clock.t - pjtEnemy->tJtbs < 0.25f;
 
             if (recentSweep || recentRush || recentThrownJump)
             {
@@ -3152,13 +3155,7 @@ bool FStepguardLookLocked(STEPGUARD* pstepguard)
     if (pstepguard->fLockLook)
         return true;
 
-    if (g_pjt == nullptr)
-        return false;
-
-    if (!g_pjt->fStun)
-        return false;
-
-    return true;
+    return FJtStunActive(pstepguard->psw);
 }
 
 int GetStepguardSize()

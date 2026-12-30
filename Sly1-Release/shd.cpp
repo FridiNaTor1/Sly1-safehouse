@@ -147,6 +147,8 @@ void LoadFontsFromBrx(CBinaryInputStream* pbis)
     }
 
     g_pfont = PfontFromFont(0);
+    // Font 1 is the controller glyph font (binocular sticks and prompts).
+    g_pfontJoy = FFontLoaded(1) ? PfontFromFont(1) : nullptr;
 }
 
 void LoadTexFromBrx(TEX* ptex, CBinaryInputStream* pbis)

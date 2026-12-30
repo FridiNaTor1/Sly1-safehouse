@@ -183,6 +183,11 @@ void PostTailLoad(TAIL* ptail)
 void UpdateTailConstraints(TAIL* ptail)
 {
 	UpdateAloConstraints(ptail);
+    UpdateTailConstraintsAt(ptail,g_clock.dt,g_clock.t);
+}
+
+void UpdateTailConstraintsAt(TAIL* ptail,float dt,float time)
+{
 
 	if (ptail->atsd.empty() || ptail->ctsd <= 1)
 		return;
@@ -191,10 +196,10 @@ void UpdateTailConstraints(TAIL* ptail)
 	// Retail advances its TSD chain once per game-clock tick; advancing it on
 	// every traversal applies the same dt repeatedly and makes the tail run at
 	// several times normal speed.
-	if (ptail->tUpdateConstraints == g_clock.t)
+	if (ptail->tUpdateConstraints == time)
 		return;
 
-	ptail->tUpdateConstraints = g_clock.t;
+	ptail->tUpdateConstraints = time;
 
 	const int itsdMic = ptail->fUnlockRot != 0 ? 1 : 2;
 	const int itsdFirstRot = itsdMic - 1;
@@ -237,11 +242,11 @@ void UpdateTailConstraints(TAIL* ptail)
 	}
 
 	for (int i = itsdMic; i < ptail->ctsd; ++i)
-		ptail->atsd[i].v += ptail->dvGravity * g_clock.dt;
+		ptail->atsd[i].v += ptail->dvGravity * dt;
 
 	if (ptail->cIterate > 0)
 	{
-		const float dtStep = g_clock.dt / static_cast<float>(ptail->cIterate);
+		const float dtStep = dt / static_cast<float>(ptail->cIterate);
 
 		for (int iIterate = 0; iIterate < ptail->cIterate; ++iIterate)
 		{

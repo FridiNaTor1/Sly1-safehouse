@@ -534,17 +534,20 @@ void SetTnTns(TN* ptn, TNS tns)
     if (ptn->tns == tns)
         return;
 
+    bool personalCamera=true;
+    // Shared authored callbacks still run once. Camera bindings belong to
+    // each player's private TN copy in the online camera-volume adapter.
     switch (tns)
     {
         case TNS_Out:
-        RevokeCmPolicy(g_pcm, 8, CPP_Nil, nullptr, nullptr, ptn);
+        if(personalCamera) RevokeCmPolicy(g_pcm, 8, CPP_Nil, nullptr, nullptr, ptn);
         HandleLoSpliceEvent(ptn, 3, 0, nullptr);
         break;
 
         case TNS_In:
         {
             const CPP cpp = static_cast<CPP>(ptn->priCamera + static_cast<int>(CPP_Tunnel_Pri0));
-            SetCmPolicy(g_pcm, cpp, &g_pcm->cptn, ptn->ppo, ptn);
+            if(personalCamera) SetCmPolicy(g_pcm, cpp, &g_pcm->cptn, ptn->ppo, ptn);
             HandleLoSpliceEvent(ptn, 2, 0, nullptr);
             break;
         }
@@ -590,7 +593,8 @@ void UpdateTnCallback(TN* ptn, MSGID msgid, void* pv)
 
     const bool fCanSwitch = ptn->fSwitchInAir != 0 || pjtFocus != g_pjt || pjtFocus->jts != JTS_Jump || g_pcm->fCut != 0 || ptn->tnsOverride != TNS_Nil;
 
-    if (fCanSwitch)
+    bool fLeavePersonalCamera = false;
+    if (fCanSwitch || fLeavePersonalCamera)
         SetTnTns(ptn, tns);
 }
 

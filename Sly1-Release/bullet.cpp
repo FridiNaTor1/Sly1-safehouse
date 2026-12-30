@@ -37,7 +37,8 @@ int FBounceBullet(BULLET* pbullet, SO* psoOther, glm::vec3* ppos, glm::vec3* pno
     if (pbullet == nullptr)
         return 1;
 
-    if (pbullet->fDamage)
+    bool fDamage = pbullet->fDamage != 0;
+    if (fDamage)
     {
         WKR wkr{};
 

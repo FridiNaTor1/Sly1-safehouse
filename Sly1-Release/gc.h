@@ -1,12 +1,13 @@
 #pragma once
+#include <vector>
 
 class CGc 
 {
     public:
     int m_cpframeRoot;
-    class CFrame *m_apframeRoot[256];
+    std::vector<class CFrame*> m_apframeRoot;
     int m_cpsidebagRoot;
-    class CSidebag *m_apsidebagRoot[128];
+    std::vector<class CSidebag*> m_apsidebagRoot;
     int m_cpframeStack;
     class CFrame *m_apframeStack[512];
     int m_cppairStack;

@@ -523,6 +523,7 @@ void StartDartgunTargetAreaChange(DARTGUN* pdartgun)
 
 void AddDartgunTargetAreaTarget(DARTGUN* pdartgun, ALO* paloTarget)
 {
+    if (!paloTarget) return;
     if (FIsBasicDerivedFrom(paloTarget, CID_JT)) {
         pdartgun->fJtInTargetArea = 1;
         return;

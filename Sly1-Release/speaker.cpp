@@ -189,7 +189,7 @@ void CloneSpeaker(SPEAKER* pspeaker, SPEAKER* pspeakerBase)
 
     // Shallow copy of pointers to SM and SMA structures
     pspeaker->psmIdle = pspeakerBase->psmIdle;
-    pspeaker->psmaIdle = pspeakerBase->psmaIdle;
+    pspeaker->psmaIdle = nullptr;
 }
 
 void PostSpeakerLoad(SPEAKER* pspeaker)

@@ -47,3 +47,4 @@ class CTransition
 };
 
 extern CTransition g_transition;
+std::filesystem::path GameLevelPath(const std::string& level);

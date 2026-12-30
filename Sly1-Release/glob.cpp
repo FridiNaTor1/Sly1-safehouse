@@ -562,7 +562,8 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
     // the last users of the CPU copies, except the LOOKER UV hit test, warp
     // globs (clones rebuild their base positions) and the developer
     // export/debug tools. Clones would otherwise deep-copy them.
-    if (!g_fDeveloperDebugMode)
+    bool fKeepCpuGeometry = g_fDeveloperDebugMode;
+    if (!fKeepCpuGeometry)
     {
         for (GLOB& glob : pglobset->aglob)
         {
@@ -709,6 +710,20 @@ void CloneGlobset(GLOBSET* pglobset, ALO* palo, GLOBSET* pglobsetBase)
         // Cached lighting is instance-dependent, so the clone must never
         // retain the source glob's OpenGL buffer handle.
         glob.ssboCachedMaterial = 0;
+
+        // The warp state is the instance's own as well: shared, every clone
+        // would be bent like the one updated last.
+        if (glob.pwarpGlob)
+        {
+            glob.pwarpGlob = std::make_shared<WRBGLOB_GL>(*glob.pwarpGlob);
+            WRBGLOB_GL& warp = *glob.pwarpGlob;
+            warp.ssboState = 0;
+            glGenBuffers(1, &warp.ssboState);
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, warp.ssboState);
+            glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(warp.state.size() * sizeof(glm::vec4)),
+                warp.state.empty() ? nullptr : warp.state.data(), GL_DYNAMIC_DRAW);
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        }
 
         // Deep-copy WRBG and repair owner pointers.
         if (glob.pwrbg)

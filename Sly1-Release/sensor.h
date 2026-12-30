@@ -85,6 +85,8 @@ class SENSOR : public SO
     struct AMB* pamb;
     struct ASEGA* pasegaPause;
     float svtRestore;
+    // Host only: every player whose damage holds pasegaPause stopped.
+    std::vector<uint32_t> apauseOwner;
 };
 
 class LASEN : public SENSOR
@@ -108,6 +110,7 @@ class LASEN : public SENSOR
 class CAMSEN : public SENSOR
 {
 	public:
+    uint32_t multiplayerTarget=0;
     class ALO* paloRenderDamage;
     class ALO* paloRenderZap;
     CSDTS csdts;

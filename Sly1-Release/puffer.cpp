@@ -55,6 +55,10 @@ void ClonePuffer(PUFFER* ppuffer, PUFFER* ppufferBase)
 {
 	ClonePo(ppuffer, ppufferBase);
 
+	ppuffer->psmShoot=ppufferBase->psmShoot;ppuffer->psm=ppufferBase->psm;
+	ppuffer->radTarget=ppufferBase->radTarget;ppuffer->tLastGround=ppufferBase->tLastGround;
+	ppuffer->sdvPuff=0;ppuffer->sdvPuffMax=ppufferBase->sdvPuffMax;ppuffer->svPuffMax=ppufferBase->svPuffMax;
+	ppuffer->cpufftMax=ppufferBase->cpufftMax;ppuffer->pexploSplineTarget=ppufferBase->pexploSplineTarget;
 	// Shallow copy fields
 	ppuffer->normalGround = ppufferBase->normalGround;
 	ppuffer->pvolCollect = ppufferBase->pvolCollect;
@@ -88,16 +92,12 @@ void ClonePuffer(PUFFER* ppuffer, PUFFER* ppufferBase)
 	ppuffer->tGameMax = ppufferBase->tGameMax;
 }
 
-void PostPufferLoad(PUFFER* ppuffer)
+static void PostPufferLoadPersonal(PUFFER* ppuffer,OID initial)
 {
-	LO* aploRost[32];
-
-	PostAloLoad(ppuffer);
-	SnipAloObjects(ppuffer, 13, s_asnipPostPufferLoad);
 
 	ppuffer->radTarget = atan2f(ppuffer->xf.mat[0].y, ppuffer->xf.mat[0].x);
 
-	ppuffer->psmaShoot = PsmaApplySm(ppuffer->psmShoot, ppuffer, OID_Nil, 1);
+	ppuffer->psmaShoot = PsmaApplySm(ppuffer->psmShoot, ppuffer, initial, 1);
 
 	ppuffer->pactlaFireGun = PactlaNew(ppuffer->psw, ppuffer->paloFireGun, &g_vtactla);
 	ppuffer->pactlaFireGun->ackRot = ACK_Velocity;
@@ -108,6 +108,23 @@ void PostPufferLoad(PUFFER* ppuffer)
 	ppuffer->pactlaFireGun->paloTarget = ppuffer->paloFireGunTarget;
 	ppuffer->pactlaFireGun->posTargetLocal = glm::vec3(0.0);
 
+}
+
+void PostPufferLoadClone(PUFFER* ppuffer)
+{
+	// Definitions were already resolved against this clone before post-load.
+	// Mission SMA and ROST lists belong exclusively to the authored coordinator.
+	PostAloLoad(ppuffer);
+	PostPufferLoadPersonal(ppuffer,OID(987));
+	ppuffer->psma=nullptr;ppuffer->ppufft=nullptr;
+}
+
+void PostPufferLoad(PUFFER* ppuffer)
+{
+	PostAloLoad(ppuffer);
+	SnipAloObjects(ppuffer,13,s_asnipPostPufferLoad);
+	PostPufferLoadPersonal(ppuffer,OID_Nil);
+	LO* aploRost[32];
 	int cpuffc = CploFindSwObjectsByClass(ppuffer->psw, 0x305, CID_PUFFC, nullptr, 0, nullptr);
 	ppuffer->appuffc.resize(cpuffc);
 	cpuffc = CploFindSwObjectsByClass(ppuffer->psw, 0x105, CID_PUFFC, nullptr, cpuffc, (LO**)ppuffer->appuffc.data());
@@ -121,6 +138,13 @@ void PostPufferLoad(PUFFER* ppuffer)
 	ppuffer->psma = PsmaApplySm(ppuffer->psm, nullptr, OID_Nil, 0);
 
 	SubscribeSmaStruct(ppuffer->psma, ppuffer);
+}
+
+int PufferMissionPhase(PUFFER* ppuffer)
+{
+    OID phase=OID_Nil;
+    if (ppuffer && ppuffer->psma) GetSmaCur(ppuffer->psma,&phase);
+    return int(phase);
 }
 
 void PresetPufferAccel(PUFFER* ppuffer, float dt)
@@ -391,24 +415,27 @@ void UpdatePufferActive(PUFFER* ppuffer, JOY* pjoy, float dt)
 
 	if (ppufft != nullptr && ppuffer->tPufftFired + DT_PufftIgniteDelay < g_clock.t)
 	{
+        // Two players can choose the same unlit torch before either ignites it.
+        // Consume its shared objective only once, while ending both personal flames.
+        const bool newlyLit=!ppufft->fLit;
 		ppufft->fLit = true;
 		ppufft->pemitterFire->pvtlo->pfnAddLo(ppufft->pemitterFire);
 		ppuffer->pemitterFire->pvtlo->pfnRemoveLo(ppuffer->pemitterFire);
 
-		++ppuffer->cpufftLift;
-
-		if (ppuffer->cpufftLift >= ppuffer->cpufftMax)
+        auto* mission=ppuffer;
+        if (newlyLit) ++mission->cpufftLift;
+		if (mission->cpufftLift >= mission->cpufftMax)
 		{
-			if (ppuffer->psma != nullptr)
+			if (mission->psma != nullptr)
 			{
 				OID oidCurrent;
 				OID oidGoal;
 
-				GetSmaCur(ppuffer->psma, &oidCurrent);
-				GetSmaGoal(ppuffer->psma, &oidGoal);
+				GetSmaCur(mission->psma, &oidCurrent);
+				GetSmaGoal(mission->psma, &oidGoal);
 
 				if (oidCurrent != 1013 && oidGoal != 1013)
-					SetSmaGoal(ppuffer->psma, (OID)1012);
+					SetSmaGoal(mission->psma, (OID)1012);
 
 				StopTimer(&g_timer);
 			}
@@ -443,18 +470,13 @@ void UpdatePufferActive(PUFFER* ppuffer, JOY* pjoy, float dt)
 		}
 	}
 
-	OID oidCurrent;
-	GetSmaCur(ppuffer->psma, &oidCurrent);
-
-	if (oidCurrent == 1011)
-		UpdatePufferPuffcEat(ppuffer);
+    // Shared enemy release is advanced once by the host, not by each player.
+    if (PufferMissionPhase(ppuffer)==1011) UpdatePufferPuffcEat(ppuffer);
 }
 
 void UpdatePufferBlot(PUFFER* ppuffer)
 {
-	OID oidState;
-
-	GetSmaCur(ppuffer->psma, &oidState);
+	const auto oidState=PufferMissionPhase(ppuffer);
 
 	const bool fShowBlots = oidState == static_cast<OID>(1011) && FCanShowGameplayBlot();
 
@@ -733,6 +755,7 @@ void PostPuffbLoad(PUFFB* ppuffb)
 
 void LandPuffb(PUFFER* ppuffer, PUFFC* ppuffc)
 {
+    if (!ppuffer) return;
 	ROST* prost = ppuffc->prost;
 
 	if (prost == nullptr)
@@ -908,11 +931,12 @@ void UpdatePuffcGoal(PUFFC* ppuffc, int fEnter)
 
 	if (ppuffc->sgs > SGS_Dying && ppuffc->sgs < SGS_Attack) {
 		PO* ppo = PpoCur();
+        if (!ppo) return;
 
 		glm::vec3 offset = ppuffc->xf.posWorld - ppo->xf.posWorld;
 		offset.z = 0.0f;
 
-		offset = glm::normalize(offset) * 800.0f;
+		offset = glm::length(offset)>0.001f ? glm::normalize(offset)*800.0f : g_normalX*800.0f;
 
 		ClipPathzoneDirection(1.0f, ppuffc->ppathzone, &ppuffc->xf.posWorld, &offset);
 
@@ -927,7 +951,7 @@ void OnPuffcExitingSgs(PUFFC* ppuffc, SGS sgsNext)
 {
 	if (ppuffc->sgs == SGS_Stun) 
 	{
-		PUFFER* ppuffer = static_cast<PUFFER*>(PpoCur());
+		PUFFER* ppuffer = g_ppuffer;
 
 		LandPuffb(ppuffer, ppuffc);
 
@@ -967,6 +991,7 @@ void UpdatePuffcSgs(PUFFC* ppuffc)
 
 	PO* ppo = PpoCur();
 
+	if (!ppo) return;
 	float dist = glm::length(ppuffc->xf.posWorld - ppo->xf.posWorld);
 
 	float speed = speedCurve.x + dist * (speedCurve.y + dist * speedCurve.z);
@@ -995,7 +1020,7 @@ void UpdatePuffc(PUFFC* ppuffc, float dt)
 {
 	PUFFER* ppuffer = (PUFFER*)PpoCur();
 
-	if (FIsBasicDerivedFrom(ppuffer, CID_PUFFER) &&
+	if (ppuffer && FIsBasicDerivedFrom(ppuffer, CID_PUFFER) &&
 		ppuffer->pvolCollect != nullptr &&
 		FIsLoInWorld(ppuffer->pvolCollect) &&
 		FCheckVolPoint(ppuffer->pvolCollect, &ppuffc->xf.posWorld))

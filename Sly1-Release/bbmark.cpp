@@ -1,5 +1,7 @@
 #include "bbmark.h"
 #include "mark.h"
+#include <unordered_set>
+#include <vector>
 
 void RecalcSwOxfFilterForObject(SW* psw, SO* pso)
 {
@@ -27,7 +29,7 @@ void RecalcSwOxfFilterForObject(SW* psw, SO* pso)
 
 void UpdateSwPox(SW* psw, OXA* poxa0, OXA* poxa1, OXF oxfAdd, OXF oxfRemove)
 {
-    constexpr int MaxOxa = 256;
+    constexpr int MaxOxa = MAX_OXA;
 
     const int i0 = static_cast<int>(poxa0 - psw->aoxa.data());
     const int i1 = static_cast<int>(poxa1 - psw->aoxa.data());
@@ -200,9 +202,22 @@ void UpdateSwAaox(SW* psw)
     psw->fAaoxValid = 1;
 }
 
-void RecalcSwXpAll(SW* psw, int fCenterXp)
+namespace {
+void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
 {
     UpdateSwAaox(psw);
+
+    // An owner pass rebuilds only pairs with an owned side. Contact marking
+    // cannot hand a container over, so evaluate ownership once per
+    // broadphase root for the pair pass instead of for each pair: converted
+    // maps keep hundreds of busy fixed-scenery roots with over a hundred
+    // thousand mutual pairs that never involve the owner. Foreign roots
+    // without an owned partner skip their pair lists. The internal/adjust
+    // passes below still ask after each callback, as before.
+    static thread_local std::vector<SO*> ownedRoots;
+    static thread_local std::unordered_set<const SO*> partners;
+    ownedRoots.clear();partners.clear();
+    const auto ownedRoot=[](const SO* pso){return std::find(ownedRoots.begin(),ownedRoots.end(),pso)!=ownedRoots.end();};
 
     for (SO* pso = psw->dlBusySo.psoFirst; pso != nullptr; pso = pso->dleBusySo.psoNext)
     {
@@ -213,6 +228,9 @@ void RecalcSwXpAll(SW* psw, int fCenterXp)
             continue;
 
         pso->fRecalcSwXpAll = 1;
+        const bool foreign=owned && !ownedRoot(pso);
+        if (foreign && !partners.contains(pso))
+            continue;
 
         for (OX* pox = pso->poxa->pox; pox != nullptr; pox = pox->poxNext)
         {
@@ -221,6 +239,11 @@ void RecalcSwXpAll(SW* psw, int fCenterXp)
             apso[1] = pox->psoOther;
 
             SO* psoOther = apso[1];
+
+            // Keep the outer support pass: its pose can be dirty while the
+            // owner's pose is valid, and pointer ordering can defer the pair
+            // to this side. Only unrelated inner pairs may be deferred.
+            if(foreign && !ownedRoot(psoOther)) continue;
 
             if (psoOther < pso && psoOther->grfpvaXpValid != 7 && psoOther->fBusy)
                 continue;
@@ -287,6 +310,7 @@ void RecalcSwXpAll(SW* psw, int fCenterXp)
 
     for (SO* pso = psw->dlBusySo.psoFirst; pso != nullptr; pso = pso->dleBusySo.psoNext)
     {
+        if(owned && !owned(pso)) continue;
         if ((pso->grfpvaXpValid & 4) != 0)
             continue;
 
@@ -303,6 +327,12 @@ void RecalcSwXpAll(SW* psw, int fCenterXp)
 
     for (SO* pso = psw->dlBusySo.psoFirst; pso != nullptr; pso = pso->dleBusySo.psoNext)
     {
+        if(owned && !owned(pso)) {
+            // One owner contact is not a complete world contact rebuild.
+            // Preserve foreign dirty bits for the next unrestricted pass.
+            pso->fRecalcSwXpAll=0;
+            continue;
+        }
         if (pso->fRecalcSwXpAll)
         {
             for (SO* psoPhys = pso->dlPhys.psoFirst; psoPhys != nullptr; psoPhys = psoPhys->dlePhys.psoNext)
@@ -320,6 +350,14 @@ void RecalcSwXpAll(SW* psw, int fCenterXp)
     }
 
 }
+}
+
+void RecalcSwXpAll(SW* psw,int fCenterXp)
+{
+    bool (*owned)(ALO*)=nullptr;
+    RecalcSwXpAllForOwner(psw,fCenterXp,owned);
+}
+
 
 void AddSwAaobrObject(SW* psw, SO* pso)
 {

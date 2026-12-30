@@ -79,6 +79,7 @@ void InitLgn(LGN* plgn);
 int  GetLgnSize();
 void CloneLgn(LGN* plgn, LGN* plgnBase);
 void PostLgnLoad(LGN* plgn);
+void PostLgnLoadClone(LGN* plgn);
 void UpdateLgnActive(LGN* plgn, JOY* pjoy, float dt);
 void UpdateLgn(LGN* plgn, float dt);
 void UpdateLgnXfWorld(LGN* plgn);

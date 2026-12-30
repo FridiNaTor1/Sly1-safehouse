@@ -1,4 +1,5 @@
 #include "actla.h"
+#include "playertarget.h"
 
 
 std::shared_ptr <ACTLA> PactlaNew(SW* psw, ALO* palo, VTACTLA* pvtact)
@@ -98,6 +99,11 @@ ALO* PaloGetActlaTarget(ACTLA* pactla)
 {
     if (pactla->fUseTarget)
         return pactla->paloTarget;
+
+    // World heads follow the nearest player; their own avatar's stay scoped.
+    if (FTargetAllPlayers())
+        if (PO* ppo = PpoNearestPlayer(pactla->palo))
+            return ppo;
 
     return reinterpret_cast<ALO*>(PpoCur());
 }

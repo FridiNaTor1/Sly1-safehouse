@@ -481,6 +481,7 @@ void UpdateButtonInternalXps(BUTTON* pbutton)
     pxp->elas = 0.0f;
 }
 
+
 void UpdateButton(BUTTON* pbutton, float dt)
 {
     UpdateSo(pbutton, dt);
@@ -843,7 +844,8 @@ void RunBtnAsegs(BTN* pbtn, IASH asht, int fSeekToEnd, int fChkTrigger)
 
     TriggerRsmg(pbtn->paloOwner->psw, pbtn->crsmg, pbtn->arsmg, (LO*)pbtn->paloOwner, asht == IASH_On);
 
-    if (pbtn->oidDialog != OID_Nil && !fChkTrigger)
+    if (pbtn->oidDialog != OID_Nil && !fChkTrigger
+        )
     {
         DIALOG* pdialog = (DIALOG*)PloFindSwNearest(pbtn->paloOwner->psw, (OID)pbtn->oidDialog, (LO*)pbtn->paloOwner);
 
@@ -858,8 +860,9 @@ void TriggerBtn(BTN* pbtn, int fSeekToEnd, int fChkTrigger)
 {
     if (fChkTrigger)
         HandleLoSpliceEvent(pbtn->paloOwner, 22, 0, nullptr);
-    else
+    else {
         HandleLoSpliceEvent(pbtn->paloOwner, 2, 0, nullptr);
+    }
 
     if (!pbtn->fSilent && !fChkTrigger)
         StartSound((SFXID)2, nullptr, pbtn->paloOwner, nullptr, 3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);
@@ -997,12 +1000,12 @@ void CloneVolbtn(VOLBTN* pvolbtn, VOLBTN* pvolbtnBase)
 
     pvolbtn->cploPush = pvolbtnBase->cploPush;
 
-    for (int i = 0; i < 8; i++)
+    for (unsigned i = 0; i < std::size(pvolbtn->aploPush); i++)
         pvolbtn->aploPush[i] = pvolbtnBase->aploPush[i];
 
     pvolbtn->cploPushWithin = pvolbtnBase->cploPushWithin;
 
-    for (int i = 0; i < 8; i++)
+    for (unsigned i = 0; i < std::size(pvolbtn->aploPushWithin); i++)
         pvolbtn->aploPushWithin[i] = pvolbtnBase->aploPushWithin[i];
 
     pvolbtn->fPpoPush = pvolbtnBase->fPpoPush;
@@ -1051,9 +1054,10 @@ void SetVolbtnButtons(VOLBTN* pvolbtn, BUTTONS buttons)
 
 void UpdateVolbtn(VOLBTN* pvolbtn, float dt)
 {
-    LO* aploPushWithin[8]{};
+    LO* aploPushWithin[VOLBTN::pushCapacity]{};
 
     UpdateSo(pvolbtn, dt);
+
 
     BUTTONS buttons = pvolbtn->btn.buttons;
 
@@ -1080,6 +1084,7 @@ void UpdateVolbtn(VOLBTN* pvolbtn, float dt)
 
     if (pvolbtn->fPpoPush)
     {
+        {
         PO* ppoPush = PpoCur();
 
         if (ppoPush != nullptr)
@@ -1090,6 +1095,8 @@ void UpdateVolbtn(VOLBTN* pvolbtn, float dt)
         else
             pvolbtn->cploPush = 0;
     }
+    }
+
 
     int cploPushWithin = 0;
 

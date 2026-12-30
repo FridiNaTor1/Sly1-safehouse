@@ -23,6 +23,8 @@ struct PERCENTCTR : public CTR
 void PostCtrLoad(CTR *pctr);
 float DtVisibleCtr(CTR* pctr);
 void UpdateCtr(CTR* pctr);
+// Advance the display/fade without executing its script completion callback.
+void UpdateCtrPresentation(CTR* pctr);
 void RebuildCtrAchzDraw(CTR *pctr);
 void DrawCtr(CTR *pctr);
 

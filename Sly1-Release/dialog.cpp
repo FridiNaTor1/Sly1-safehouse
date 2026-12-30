@@ -6,6 +6,7 @@
 #include "wipe.h"
 #include "call.h"
 #include "speaker.h"
+#include "sm.h"
 #include "actseg.h"
 #include "po.h"
 #include "suv.h"
@@ -14,7 +15,9 @@
 #include "cplook.h"
 #include "sw.h"
 #include "pzo.h"
+#include "frame.h"
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
 
 namespace
@@ -33,6 +36,88 @@ std::size_t Utf8CharacterCount(const char* text)
 }
 }
 
+bool FDialogCommitsGameplay(const DIALOG* pdialog)
+{
+    if (pdialog->execution != DialogExecution::Gameplay)
+        return false;
+    return true;
+}
+
+namespace
+{
+    void SetDialogTvSpeaker(DIALOG* pdialog, TV* tv, SPEAKER* speaker)
+    {
+        if (FDialogCommitsGameplay(pdialog)) SetTvSpeaker(tv, speaker);
+        else SetTvSpeakerPresentation(tv, speaker);
+        // Shared portraits consume the host's already-replicated skeletal
+        // pose. Personal replays retain their own animation timeline.
+        tv->followSpeakerMotion = pdialog->execution == DialogExecution::Replica;
+        if(tv->drawPresentation && tv->pspeakerDraw && tv->pspeakerDraw->psmaIdle &&
+            IsmsFindSmOptional(tv->pspeakerDraw->psmaIdle->psm,OID(844))>=0)
+            SetSmaGoal(tv->pspeakerDraw->psmaIdle,OID(844));
+    }
+    void SetDialogTvReplace(DIALOG* pdialog, TV* tv, ALO* replacement)
+    {
+        if (FDialogCommitsGameplay(pdialog)) SetTvReplace(tv, replacement);
+        else SetTvReplacePresentation(tv, replacement);
+    }
+    void ReleaseDialogPresentationLetterboxes(DIALOG* pdialog)
+    {
+        while (pdialog->presentationLetterboxes)
+        {
+            --pdialog->presentationLetterboxes;
+            ReleaseSwLetterbox(pdialog->psw);
+        }
+    }
+}
+
+void ConfigureDialogPresentation(DIALOG* target, const DIALOG* authored, DialogExecution execution)
+{
+    if (!target || !authored || target == authored || target->dialogs == DIALOGS_Playing ||
+        target->presentationLetterboxes ||
+        target->dleOid.pvPrev || target->dleOid.pvNext || target->dleChild.pvPrev || target->dleChild.pvNext ||
+        (execution != DialogExecution::Replica && execution != DialogExecution::PersonalReplay) ||
+        authored->cde < 0 || authored->cde > 127 || size_t(authored->cde) != authored->ade.size())
+        throw std::runtime_error("Invalid detached dialogue presentation");
+
+    target->pvtlo = authored->pvtlo;
+    target->psw = authored->psw;
+    target->paloRoot = authored->paloRoot ? authored->paloRoot : const_cast<DIALOG*>(authored);
+    target->oid = authored->oid;
+    target->dialogk = authored->dialogk;
+    target->execution = execution;
+    target->presentationSource = authored;
+    target->nativeAudioTicket=0;target->nativeAudioPending=false;target->nativeAudioStarted=0;
+    target->dialogs = DIALOGS_Enabled;
+    target->tDialogs = g_clock.t;
+    target->cde = authored->cde;
+    target->ade = authored->ade;
+    target->ideCur = -1;
+    target->dp = {};
+    target->oidPntAnchor = authored->oidPntAnchor;
+    target->oidPntAnchorDefault = authored->oidPntAnchorDefault;
+    target->fPlayed = authored->pfPlayed ? *authored->pfPlayed : authored->fPlayed;
+    target->pfPlayed = &target->fPlayed;
+    target->fNoSkip = authored->fNoSkip;
+    target->fConfrontAudio = authored->fConfrontAudio;
+    // No frame, callback queue, equivalence pointers, world-list links or live
+    // animation state are copied into the presentation object.
+    target->pframe.reset();
+    target->pmqFirst.reset();
+    target->cpfEquivalence = 0;
+    std::fill(std::begin(target->apfEquivalence), std::end(target->apfEquivalence), nullptr);
+    target->fDefault = target->fCrucial = 0;
+}
+
+void ApplyDialogPresentationEvent(DIALOG* target, int event)
+{
+    if (!target || target->execution != DialogExecution::Replica || target->dialogs != DIALOGS_Playing ||
+        event < 0 || event >= target->cde || event != target->ideCur + 1)
+        throw std::runtime_error("Out-of-order dialogue presentation event");
+    target->ideCur = event;
+    HandleDialogEvent(target, &target->ade[event]);
+}
+
 DIALOG* NewDialog()
 {
 	return NewWorldObject<DIALOG>();
@@ -41,6 +126,9 @@ DIALOG* NewDialog()
 void InitDialog(DIALOG* pdialog)
 {
 	InitAlo(pdialog);
+	pdialog->execution = DialogExecution::Gameplay;
+	pdialog->presentationLetterboxes = 0;
+	pdialog->presentationSource = nullptr;
 
 	pdialog->oidPntAnchor = OID_Nil;
 	pdialog->fHidden = 1;
@@ -126,6 +214,10 @@ void LoadDialogFromBrx(DIALOG* pdialog, CBinaryInputStream* pbis)
 void CloneDialog(DIALOG* pdialog, DIALOG* pdialogBase)
 {
     CloneAlo(pdialog, pdialogBase);
+    pdialog->execution = DialogExecution::Gameplay;
+    pdialog->presentationLetterboxes = 0;
+    pdialog->presentationSource = nullptr;
+    pdialog->nativeAudioTicket=0;pdialog->nativeAudioPending=false;pdialog->nativeAudioStarted=0;
 
     pdialog->dialogk = pdialogBase->dialogk;
     pdialog->dialogs = pdialogBase->dialogs;
@@ -236,6 +328,7 @@ void GetDialogPlayed(DIALOG* pdialog, int* pfPlayed)
 
 void SetDialogPlayed(DIALOG* pdialog, int fPlayed)
 {
+	if (FDialogCommitsGameplay(pdialog))
 	*pdialog->pfPlayed = fPlayed;
 }
 
@@ -249,15 +342,19 @@ void SetDialogDialogs(DIALOG* pdialog, DIALOGS dialogs)
 	// Clean up the previous state.
 	if (dialogsPrev == DIALOGS_Playing)
 	{
+		if (FDialogCommitsGameplay(pdialog))
 		*pdialog->pfPlayed = 1;
 
 		StopVag();
 		EndDialogAudioDuck();
+		if (FDialogCommitsGameplay(pdialog))
 		HandleLoSpliceEvent(pdialog, 21, 0, nullptr);
+		ReleaseDialogPresentationLetterboxes(pdialog);
 
 		if (pdialog->dialogk == DIALOGK_Confront)
 		{
 			RevokeCmPolicy(g_pcm, 15, CPP_LookAround, &g_pcm->cplook, nullptr, nullptr);
+			if (FDialogCommitsGameplay(pdialog))
 			DecrementSwHandsOff(g_psw);
 		}
 
@@ -274,17 +371,20 @@ void SetDialogDialogs(DIALOG* pdialog, DIALOGS dialogs)
 	}
 	else if (dialogsPrev == DIALOGS_Triggered)
 	{
-		if (pdialog->dialogk != DIALOGK_Instruct)
+		if (FDialogCommitsGameplay(pdialog) && pdialog->dialogk != DIALOGK_Instruct)
 			--g_cdialogTriggered;
 	}
 	else if (dialogsPrev == DIALOGS_Calling)
 	{
+		if (g_binoc.pdialogPlaying == pdialog)
+		{
 		g_binoc.pdialogPlaying = nullptr;
 		SetBinocBinocs(&g_binoc, BINOCS_None);
 	}
+	}
 	else if (dialogsPrev == DIALOGS_UnableToCall)
 	{
-		if (g_call.pdialogTriggered == pdialog)
+		if (FDialogCommitsGameplay(pdialog) && g_call.pdialogTriggered == pdialog)
 			g_call.pdialogTriggered = nullptr;
 	}
 
@@ -299,6 +399,7 @@ void SetDialogDialogs(DIALOG* pdialog, DIALOGS dialogs)
 		{
 			PushCplookLookk(&g_pcm->cplook, LOOKK_Confront);
 			SetCmPolicy(g_pcm, CPP_LookAround, &g_pcm->cplook, nullptr, nullptr);
+			if (FDialogCommitsGameplay(pdialog))
 			IncrementSwHandsOff(g_psw);
 			SetBinocLookat(&g_binoc, nullptr);
 
@@ -324,21 +425,22 @@ void SetDialogDialogs(DIALOG* pdialog, DIALOGS dialogs)
 	}
 	else if (dialogs == DIALOGS_Triggered)
 	{
-		if (pdialog->dialogk != DIALOGK_Instruct)
+		if (FDialogCommitsGameplay(pdialog) && pdialog->dialogk != DIALOGK_Instruct)
 			++g_cdialogTriggered;
 	}
 	else if (dialogs == DIALOGS_Calling)
 	{
-		SetTvSpeaker(&g_tvLeft, nullptr);
-		SetTvReplace(&g_tvLeft, nullptr);
-		SetTvSpeaker(&g_tvRight, nullptr);
-		SetTvReplace(&g_tvRight, nullptr);
+		SetDialogTvSpeaker(pdialog, &g_tvLeft, nullptr);
+		SetDialogTvReplace(pdialog, &g_tvLeft, nullptr);
+		SetDialogTvSpeaker(pdialog, &g_tvRight, nullptr);
+		SetDialogTvReplace(pdialog, &g_tvRight, nullptr);
 	}
 	else if (dialogs == DIALOGS_UnableToCall)
 	{
-		if (g_call.pdialogTriggered != nullptr)
+		if (FDialogCommitsGameplay(pdialog) && g_call.pdialogTriggered != nullptr)
 			SetDialogDialogs(g_call.pdialogTriggered, DIALOGS_Enabled);
 
+		if (FDialogCommitsGameplay(pdialog))
 		g_call.pdialogTriggered = pdialog;
 	}
 
@@ -356,6 +458,10 @@ void HandleDialogMessage(DIALOG* pdialog, MSGID msgid, void* pv)
 
 bool FPauseDialog(DIALOG* pdialog)
 {
+	// Replicas advance only when a validated host event is delivered. Local
+	// audio/text completion and controller edges cannot advance shared scripts.
+	if (pdialog->execution == DialogExecution::Replica)
+		return true;
 	constexpr uint32_t DPF_Ambient = 1u << 0;
 	constexpr uint32_t DPF_SpeakerLeft = 1u << 1;
 	constexpr uint32_t DPF_SpeakerRight = 1u << 2;
@@ -447,8 +553,16 @@ bool FPauseDialog(DIALOG* pdialog)
 			fInputReceived = FPressedForDialog(BTN_L1);
 			break;
 
+		case DPK_L2:
+			fInputReceived = FPressedForDialog(BTN_L2);
+			break;
+
 		case DPK_R1:
 			fInputReceived = FPressedForDialog(BTN_R1);
+			break;
+
+		case DPK_R2:
+			fInputReceived = FPressedForDialog(BTN_R2);
 			break;
 
 		case DPK_JoyLeft:
@@ -494,6 +608,12 @@ void FinishDialogEvents(DIALOG* pdialog)
 {
 	if (pdialog->dialogs == DIALOGS_Calling)
 		return;
+	if (!FDialogCommitsGameplay(pdialog))
+	{
+		pdialog->ideCur = pdialog->cde;
+		ReleaseDialogPresentationLetterboxes(pdialog);
+		return;
+	}
 
 	++pdialog->ideCur;
 
@@ -595,6 +715,12 @@ void StartDialog(DIALOG* pdialog, PO* ppo)
 		ppo->pvtpo->pfnPlayPoDialog(ppo, pdialog);
 }
 
+bool FDialogRunning(DIALOG* pdialog)
+{
+	if (!pdialog) return false;
+	return pdialog->dialogs == DIALOGS_Playing;
+}
+
 void TriggerDialog(DIALOG* pdialog)
 {
 	if (g_note.mtsState >= MTSSTATE_Active ||
@@ -658,6 +784,14 @@ void AddDialogEquivalence(DIALOG* pdialog, int wid, int oid)
 
 void UpdateDialog(DIALOG* pdialog, float dt)
 {
+	if (pdialog->execution != DialogExecution::Gameplay)
+	{
+		if (pdialog->execution == DialogExecution::PersonalReplay && pdialog->dialogs == DIALOGS_Playing)
+			HandleDialogEvents(pdialog);
+		return;
+	}
+	if (!FDialogCommitsGameplay(pdialog))
+		return;
 	UpdateAlo(pdialog, dt);
 
 	DIALOGS dialogs = pdialog->dialogs;
@@ -685,6 +819,7 @@ void UpdateDialog(DIALOG* pdialog, float dt)
 	DIAPI diapi{};
 	PO* ppo = PpoCur();
 
+	{
 	const bool fCameraPolicyActive = FActiveCplcy(&g_pcm->cpman) != 0;
 	if (fCameraPolicyActive)
 	{
@@ -695,6 +830,7 @@ void UpdateDialog(DIALOG* pdialog, float dt)
 		diapi.fPlayable = 1;
 	else
 		ppo->pvtpo->pfnGetPoDiapi(ppo, pdialog, &diapi);
+	}
 
 
 	dialogs = pdialog->dialogs;
@@ -840,7 +976,8 @@ void HandleDialogEvent(DIALOG* pdialog, DE* pde)
 	{
 		case DEK_PreloadVag:
 		{
-			PreloadVagFileName(pde->string.pchz.get());
+			if (pdialog->execution != DialogExecution::Replica || pdialog->presentationAudioEnabled)
+				PreloadVagFileName(pde->string.pchz.get(), pdialog->presentationAudioOffset);
 			dp.grfdp |= GRFDP_VagPreloaded;
 			break;
 		}
@@ -857,13 +994,13 @@ void HandleDialogEvent(DIALOG* pdialog, DE* pde)
 			if (pde->speaker.oidReplace != OID_Nil)
 				paloReplace = static_cast<ALO*>(PloFindSwObject(pdialog->psw, 260, pde->speaker.oidReplace, ploRoot));
 
-			if (pspeaker && pspeaker->psmaIdle)
+			if (FDialogCommitsGameplay(pdialog) && pspeaker && pspeaker->psmaIdle)
 				SetSmaGoal(pspeaker->psmaIdle, static_cast<OID>(844));
 
 			if (pde->dek == DEK_SpeakerLeft)
 			{
-				SetTvSpeaker(&g_tvLeft, pspeaker);
-				SetTvReplace(&g_tvLeft, paloReplace);
+				SetDialogTvSpeaker(pdialog, &g_tvLeft, pspeaker);
+				SetDialogTvReplace(pdialog, &g_tvLeft, paloReplace);
 
 				dp.pspeakerLeft = pspeaker;
 
@@ -873,8 +1010,8 @@ void HandleDialogEvent(DIALOG* pdialog, DE* pde)
 			}
 			else
 			{
-				SetTvSpeaker(&g_tvRight, pspeaker);
-				SetTvReplace(&g_tvRight, paloReplace);
+				SetDialogTvSpeaker(pdialog, &g_tvRight, pspeaker);
+				SetDialogTvReplace(pdialog, &g_tvRight, paloReplace);
 
 				dp.pspeakerRight = pspeaker;
 
@@ -913,14 +1050,23 @@ void HandleDialogEvent(DIALOG* pdialog, DE* pde)
 			}
 			else
 			{
-				pasegLipsync = static_cast<ASEG*>(PloFindSwObject(pdialog->psw, 2, talk.oidLipsAseg, static_cast<LO*>(pdialog)));
+				auto* context = pdialog->presentationSource ? const_cast<DIALOG*>(pdialog->presentationSource) : pdialog;
+				pasegLipsync = static_cast<ASEG*>(PloFindSwObject(pdialog->psw, 2, talk.oidLipsAseg, context));
 				dp.grfdp |= GRFDP_ExplicitLipsync;
 			}
 
-			if (pasegLipsync)
+			// Presentation must not attach a local animation/callback lifetime
+			// to a replicated gameplay actor. Speaker draw instances are separate.
+			if (pasegLipsync && pspeaker)
 			{
-				ApplyAseg(pasegLipsync, pspeaker, 0.0f, 1.0f, 1, &dp.pasegaLipsync);
-				SubscribeAsegaObject(dp.pasegaLipsync, static_cast<LO*>(pdialog));
+                SPEAKER* drawSpeaker=pspeaker;
+                if (!FDialogCommitsGameplay(pdialog)) {
+                    TV* tv=dp.pspeakerLeft==pspeaker ? &g_tvLeft : &g_tvRight;
+                    drawSpeaker=tv->drawPresentation ? tv->pspeakerDraw : nullptr;
+                }
+                if (drawSpeaker)
+				    ApplyAseg(pasegLipsync, drawSpeaker, 0.0f, 1.0f, 1, &dp.pasegaLipsync);
+                if (dp.pasegaLipsync) SubscribeAsegaObject(dp.pasegaLipsync, static_cast<LO*>(pdialog));
 			}
 
 			char* pchzText = talk.pchzText.get();
@@ -934,8 +1080,8 @@ void HandleDialogEvent(DIALOG* pdialog, DE* pde)
 
 				float dtText = talk.dtPause;
 
-				if (dp.pasegaLipsync && talk.oidLipsAseg != OID_Nil)
-					dtText = dp.pasegaLipsync->paseg->tMax;
+				if (pasegLipsync && talk.oidLipsAseg != OID_Nil)
+					dtText = pasegLipsync->tMax;
 
 				g_binoc.svch = dtText > 0.0f
 					? static_cast<float>(Utf8CharacterCount(pchzText) + 10) / dtText
@@ -983,6 +1129,8 @@ void HandleDialogEvent(DIALOG* pdialog, DE* pde)
 
 		case DEK_CallSplice:
 		{
+			if (!FDialogCommitsGameplay(pdialog))
+				break;
 			void* pvArg = &pde->splice;
 			HandleLoSpliceEvent(pdialog, 16, 1, &pvArg);
 			break;
@@ -991,18 +1139,27 @@ void HandleDialogEvent(DIALOG* pdialog, DE* pde)
 		case DEK_ShowLetterbox:
 		{
 			AcquireSwLetterbox(pdialog->psw);
+			if (!FDialogCommitsGameplay(pdialog))
+				++pdialog->presentationLetterboxes;
 			break;
 		}
 
 		case DEK_HideLetterbox:
 		{
+			if (FDialogCommitsGameplay(pdialog))
 			ReleaseSwLetterbox(pdialog->psw);
+			else if (pdialog->presentationLetterboxes)
+			{
+				--pdialog->presentationLetterboxes;
+				ReleaseSwLetterbox(pdialog->psw);
+			}
 			break;
 		}
 
 		case DEK_ShowMovie:
 		{
-			QueueCutsceneFileName(pde->string.pchz.get());
+			if (FDialogCommitsGameplay(pdialog))
+				QueueCutsceneFileName(pde->string.pchz.get());
 			break;
 		}
 

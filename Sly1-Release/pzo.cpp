@@ -741,13 +741,8 @@ void PostSprizeLoad(SPRIZE* psprize)
 	}
 }
 
-void UpdateSprize(SPRIZE* psprize, float dt)
+static void TryCollectSprize(SPRIZE* psprize,int fForceCollect)
 {
-	UpdateSo(psprize, dt);
-
-	int fForceCollect = psprize->fForceCollect;
-	psprize->fForceCollect = 0;
-
 	PO* ppo = PpoCur();
 
 	if (ppo == nullptr) {
@@ -789,6 +784,13 @@ void UpdateSprize(SPRIZE* psprize, float dt)
 
 	psprize->pvtalo->pfnSetAloVelocityVec(psprize, &v);
 	psprize->pvtsprize->pfnCollectSprize(psprize);
+}
+
+void UpdateSprize(SPRIZE* psprize,float dt)
+{
+	UpdateSo(psprize,dt);
+    const int force=psprize->fForceCollect;psprize->fForceCollect=0;
+    TryCollectSprize(psprize,force);
 }
 
 void CollectSprize(SPRIZE* psprize)
@@ -1022,10 +1024,8 @@ void PostClueLoad(CLUE* pclue)
 	}
 }
 
-void UpdateClue(CLUE* pclue, float dt)
+static void TryClueMagnet(CLUE* pclue)
 {
-	UpdateSprize(pclue, dt);
-
 	if ((GetAvailableVaultFlags() & 0x20000U) == 0) {
 		return;
 	}
@@ -1057,6 +1057,12 @@ void UpdateClue(CLUE* pclue, float dt)
 
 	if (glm::dot(relativeMovement, direction) > -50.0f) 
 		pclue->pvtsprize->pfnCollectSprize(pclue);
+}
+
+void UpdateClue(CLUE* pclue,float dt)
+{
+    UpdateSprize(pclue,dt);
+    TryClueMagnet(pclue);
 }
 
 void OnClueSmack(CLUE* pclue)
@@ -1108,7 +1114,9 @@ void CollectClue(CLUE* pclue)
 		OnClueSmack(pclue);
 	else
 	{
-		if (g_plsCur->abitClue.m_cbitSet + 1 >= g_psw->cclueAll)
+		if (g_plsCur->abitClue.m_cbitSet +
+            1
+            >= g_psw->cclueAll)
 		{
 			StartSound(static_cast<SFXID>(33), nullptr, nullptr, nullptr,
 				3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);

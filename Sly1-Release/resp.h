@@ -353,7 +353,7 @@ inline RESPK s_arespkKeyboardMapping[18] =
 // Pause menu
 // -----------------------------------------------------------------------------
 
-inline const RESPK s_arespkPauseMenuAll[9] =
+inline const RESPK s_arespkPauseMenuAll[] =
 {
     RESPK_ReturnToGame,
     RESPK_RestartRace,
@@ -366,7 +366,7 @@ inline const RESPK s_arespkPauseMenuAll[9] =
     RESPK_ExitToDesktop
 };
 
-inline RESPK s_arespkPauseMenu[9]{};
+inline RESPK s_arespkPauseMenu[std::size(s_arespkPauseMenuAll)]{};
 
 // -----------------------------------------------------------------------------
 // Options menu
@@ -686,7 +686,7 @@ inline RESPD s_arespd[RESPK_Max] =
 
 inline PRD s_mpprkprd[PRK_Max] =
 {
-    { "Paused", 1.0f, 1.0f, 1, 9, s_arespkPauseMenu },                                         // 0  PRK_PauseMenu
+    { "Paused", 1.0f, 1.0f, 1, static_cast<int>(std::size(s_arespkPauseMenu)), s_arespkPauseMenu },                                         // 0  PRK_PauseMenu
     { "Game Over. Try again?", 1.0f, 1.0f, 0, 2, s_arespkYesNo },                              // 1  PRK_GameOver
     { "Really Quit?", 1.0f, 1.0f, 0, 2, s_arespkYesNo },                                      // 2  PRK_QuitConfirm
     { pchzMemcardSaveCreate, 0.7f, 1.0f, 0, 2, s_arespkYesNo },                               // 3  PRK_MemcardMissing

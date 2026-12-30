@@ -19,7 +19,9 @@ struct CBitArray
     std::uint8_t m_ab[(BitCount + 7) / 8];
 };
 
-enum GAMEWORLD 
+// These enums are embedded in the established save layout. Vita's ABI uses
+// short enums by default, so their width must be explicit on every platform.
+enum GAMEWORLD : int32_t
 {
     GAMEWORLD_Nil = -1,
     GAMEWORLD_Intro = 0,
@@ -31,7 +33,7 @@ enum GAMEWORLD
     GAMEWORLD_Max = 6
 };
 
-enum WORLDLEVEL
+enum WORLDLEVEL : int32_t
 {
     WORLDLEVEL_Nil = -1,
     WORLDLEVEL_Approach = 0,
@@ -169,6 +171,11 @@ struct GS
     int fgs;
     int nPowerupLast;
 };
+
+static_assert(sizeof(GAMEWORLD)==4 && sizeof(WORLDLEVEL)==4);
+static_assert(sizeof(GS)==6656 && alignof(GS)==4 && sizeof(WS)==1100 && sizeof(LS)==120,
+              "Persistent game data must retain the Windows save layout");
+static_assert(offsetof(GS,aws)==16 && offsetof(GS,gameWorldCur)==6616);
 
 void StartupGame();
 LEVELINFO* PlevelinfoFromSearchKey(uint32_t searchKey);

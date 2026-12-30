@@ -295,10 +295,9 @@ void ApplyWrGlob(WR* pwr, ALO* palo, GLOB* pglob)
 		return;
 
 	const size_t totalVec4 = (size_t)w.vertexCount * (size_t)w.cmat;
-	const GLsizeiptr bytes = (GLsizeiptr)(totalVec4 * sizeof(glm::vec4));
-
 	w.state.assign(totalVec4, glm::vec4(0.0f));
 
+	const GLsizeiptr bytes = (GLsizeiptr)(totalVec4 * sizeof(glm::vec4));
 	glBindBuffer(GL_SHADER_STORAGE_BUFFER, w.ssboState);
 	glBufferData(GL_SHADER_STORAGE_BUFFER, bytes, nullptr, GL_DYNAMIC_DRAW);
 	glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
@@ -338,7 +337,7 @@ float UBias(float u, float uBias)
 float UNoise(float gFreq, float gPhase, float uRandom)
 {
 	// Time -> phase
-	const float x = (gFreq + gFreq) * g_clock.t + gPhase;  // 2*gFreq*t + phase
+	const float x = (gFreq + gFreq) * ParticlePresentationTime() + gPhase;  // 2*gFreq*t + phase
 	const uint32_t n = (uint32_t)x;
 
 	// Base noise at integer lattice points
@@ -399,7 +398,7 @@ void WarpWrTransform(WR* pwr, float sWavelengthMin, const glm::vec3* pposSrc, co
 
 		glm::vec3 normal(circle.normal.x, circle.normal.y, circle.normal.z);
 		float dot = glm::dot(*pposSrc, normal);
-		float phase = (dot * circle.rgDot + g_clock.t * circle.gFrequency + circle.uPhase) * glm::two_pi<float>();
+		float phase = (dot * circle.rgDot + ParticlePresentationTime() * circle.gFrequency + circle.uPhase) * glm::two_pi<float>();
 
 		float gSin;
 		float gCos;
@@ -660,7 +659,7 @@ void UpdateWrStateVectors(WR* pwr)
 
 void UpdateWrMatrixes(WR* pwr)
 {
-	if (g_clock.t == pwr->tLastUpdate)
+	if (ParticlePresentationTime() == pwr->tLastUpdate)
 		return;
 
 	if (pwr->fValuesChanged == true)
@@ -679,7 +678,7 @@ void UpdateWrMatrixes(WR* pwr)
 
 		if (wre.wrek == WREK_Circle)
 		{
-			const float angle = (g_clock.t * wre.circle.gFrequency + wre.circle.uPhase) * 6.283185307179586f;
+			const float angle = (ParticlePresentationTime() * wre.circle.gFrequency + wre.circle.uPhase) * 6.283185307179586f;
 			const float s = std::sin(angle);
 			const float c = std::cos(angle);
 
@@ -752,7 +751,7 @@ void UpdateWrMatrixes(WR* pwr)
 		}
 	}
 
-	pwr->tLastUpdate = g_clock.t;
+	pwr->tLastUpdate = ParticlePresentationTime();
 }
 
 void DeleteWr(WR* pwr)

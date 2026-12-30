@@ -1,6 +1,7 @@
 #pragma once
 #include "blot.h"
 #include "util.h"
+#include <map>
 
 enum TVS
 {
@@ -51,6 +52,12 @@ struct TV : public BLOT
     float uInterfereTarget;
     SMP smpInterfere;
     float uUnwind;
+    bool speakerPresentation = false;
+    bool drawPresentation = false;
+    bool followSpeakerMotion = false;
+    bool replacementPresentation = false;
+    SPEAKER* presentationSource = nullptr;
+    std::map<SPEAKER*, SPEAKER*> presentationSpeakers;
 };
 
 void StartupTvLeft(TV* ptvleft);
@@ -64,6 +71,7 @@ void OnTvReset(TV* ptv);
 void SetTvBlots(TV* ptv, BLOTS blots);
 void SetTvTvgs(TV* ptv, TVGS tvgs);
 void SetTvReplace(TV* ptv, ALO* paloReplace);
+void SetTvReplacePresentation(TV* ptv, ALO* paloReplace);
 void AcceptTvSpeaker(TV* ptv);
 void UpdateTv(TV* ptv);
 void RenderTv(TV* ptv);
@@ -72,6 +80,8 @@ void PostTvContext(RPL* prpl);
 void DrawTv(TV* ptv);
 void SetTvTvs(TV* ptv, TVS tvs);
 void SetTvSpeaker(TV* ptv, SPEAKER* pspeaker);
+void SetTvSpeakerPresentation(TV* ptv, SPEAKER* pspeaker);
+void RouteTvPresentationPacket(RPL* packet, TV* tv);
 void DrawTvArea(TV* ptv);
 void DrawTvBands(TV* ptv);
 void DrawTvOutline(TV* ptv);
@@ -82,3 +92,6 @@ extern TV g_tvLeft;
 // Non-null only while DrawSw is executing the ordered
 // PreTvContext -> speaker globs -> PostTvContext range for this TV.
 extern TV* g_ptvDrawContext;
+// Set only while a presentation portrait submits its geometry. CPU packets
+// carry the context; gameplay actor globs and GPU RO layouts stay unchanged.
+extern TV* g_ptvRenderContext;

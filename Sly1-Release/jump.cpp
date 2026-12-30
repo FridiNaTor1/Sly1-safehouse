@@ -6,6 +6,7 @@
 #include "spire.h"
 #include "rail.h"
 #include "hnd.h"
+#include "movetrig.h"
 void PresetJtAccelJump(JT* pjt)
 {
     AccelSoTowardMatSmooth(pjt, g_clock.dt, &pjt->matTarget, &pjt->smpSpin);
@@ -921,7 +922,7 @@ void UpdateJtJump(JT* pjt)
             // made atan2(noise.y, noise.x) overwrite the authored approach
             // heading immediately before the landing state was selected.
             if (glm::length(glm::vec2(pjt->xf.v)) > SVXY_JtJumpMatchHeading)
-                pjt->radTarget = std::atan2(pjt->xf.v.y, pjt->xf.v.x);
+                pjt->radTarget = movetrig::atan2(pjt->xf.v.y, pjt->xf.v.x);
             break;
         }
     }

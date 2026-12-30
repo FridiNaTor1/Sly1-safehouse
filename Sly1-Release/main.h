@@ -13,6 +13,6 @@
 // Game loop
 int  main(int cphzArgs, char* aphzArgs[]);
 // Initializing all the things needed for the game to run
-void Startup();
+void Startup(bool fStartGame = true, bool fVisible = true);
 
 extern bool fQuitGame;

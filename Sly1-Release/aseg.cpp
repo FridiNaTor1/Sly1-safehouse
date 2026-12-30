@@ -469,7 +469,9 @@ void CloneAseg(ASEG* paseg, ASEG* pasegBase)
     paseg->aeaFrame = pasegBase->aeaFrame;
     paseg->ceaRetract = pasegBase->ceaRetract;
     paseg->aeaRetract = pasegBase->aeaRetract;
-    paseg->dlAsega = pasegBase->dlAsega;
+    // Instances belong to a definition's world. Copying its live list links
+    // makes a cloned definition retract or update the original's instances.
+    InitDl(&paseg->dlAsega, offsetof(ASEGA, dleAseg));
     paseg->nPriority = pasegBase->nPriority;
     paseg->svtMaster = pasegBase->svtMaster;
     paseg->clqMasterSuck = pasegBase->clqMasterSuck;
@@ -565,6 +567,24 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
             }
         }
 
+        if (paloAsegRoot && paloAsegRoot->presentationOnly) {
+            // Removed portrait models share authored OIDs and positions with
+            // their world sources. A world-nearest search can select the
+            // source first and leave the portrait's expression channel unbound.
+            // Search only the exact private hierarchy, including removed nodes.
+            const auto find=[&](auto&& self,ALO* actor,unsigned depth)->ALO* {
+                if(!actor || !actor->presentationOnly || depth>128) return nullptr;
+                if(FMatchesLoName(actor,pchn->oid)) return actor;
+                for(auto* child=actor->dlChild.ploFirst;child;child=child->dleChild.ploNext)
+                    if(FIsBasicDerivedFrom(child,CID_ALO))
+                        if(auto* match=self(self,static_cast<ALO*>(child),depth+1)) return match;
+                return nullptr;
+            };
+            if(!palo) palo=find(find,paloAsegRoot,0);
+            if(!palo && pchn->oid==paseg->oidRoot) palo=paloAsegRoot;
+            if(!palo || !palo->presentationOnly) continue;
+        }
+
         if (palo == nullptr)
         {
             palo = static_cast<ALO*>(PloFindSwObject(psw, 4, pchn->oid, ploContext));
@@ -592,6 +612,12 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
         }
 
         if (palo == nullptr)
+            continue;
+
+
+        // Portrait definitions may name authored world channels. A private
+        // dialogue draw model can bind only its own cloned hierarchy.
+        if (paloAsegRoot && paloAsegRoot->presentationOnly && !palo->presentationOnly)
             continue;
 
         ACTSEG* pactseg = PactsegNewAlo(palo);
@@ -680,6 +706,7 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
     ASEGA* pasegaArg = pasega;
     void* pvArg = &pasegaArg;
 
+    if(!paloAsegRoot || !paloAsegRoot->presentationOnly)
     HandleLoSpliceEvent(paseg, 9, 1, &pvArg);
 
 }

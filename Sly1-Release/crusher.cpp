@@ -9,6 +9,7 @@
 #include "difficulty.h"
 #include "puffcharger.h"
 #include "timer.h"
+#include "playertarget.h"
 
 static SNIP s_asnipPostCrfodkSpawnerLoad[3] =
 {
@@ -174,8 +175,8 @@ void UpdateCrfodbGoal(CRFODB* pcrfodb, int fEnter)
             uPenalty += U_PenaltyCbsp * glm::clamp((U_PenaltyCbspIgnore - uClip) / U_PenaltyCbspIgnore, 0.0f, 1.0f);
         }
 
-        PO* ppo = PpoCur();
-        if (ppo != nullptr) 
+        // Forklifts steer clear of every player.
+        for (PO* ppo : ApoPlayers(pcrfodb->psw))
         {
             glm::vec3 posEndOther = ppo->xf.posWorld + ppo->xf.v * DT_PredictCrfodb;
             const float sCrusher = DistanceBetweenSegments(
@@ -376,10 +377,12 @@ SGS SgsNextCrfodkAI(CRFODK* pcrfodk)
         return SGS_Dying;
     }
 
-    PO* ppo = PpoCur();
-
-    if (ppo != nullptr && FIsSoTouching(pcrfodk, ppo)) 
+    // Whichever player the bomb-carrier runs into takes the blast.
+    for (PO* ppo : ApoPlayers(pcrfodk->psw))
     {
+        if (!FIsSoTouching(pcrfodk, ppo))
+            continue;
+
         ZPR zpr;
 
         sgsNext = SGS_Dying;
@@ -425,10 +428,9 @@ int FAbsorbCrfodkWkr(CRFODK* pcrfodk, WKR* pwkr)
     if (!FAbsorbStepguardWkr(pcrfodk, pwkr)) 
         return false;
 
-    PO* ppo = PpoCur();
     PO* ppoSource = (PO*)pwkr->ploSource;
 
-    if (ppoSource == ppo) 
+    if (FIsPlayerPo(ppoSource))
     {
         ZPR zpr;
 
@@ -660,12 +662,17 @@ void RespawnCrfodk(CRFODKSPAWN* pspawn)
         return;
     }
 
-    PO* ppo = PpoCur();
-    if (ppo == nullptr)
+    // Respawn as far as possible from the nearest player.
+    const std::vector<PO*> apo = ApoPlayers(pspawn->psw);
+    if (apo.empty())
         return;
 
     glm::vec3 firstSpawnPos(0.0f);
     bool haveFirstSpawnPos = false;
+
+    // Off-screen means outside every participant's view; offline and on
+    // clients this is retail's single camera.
+    const std::vector<CM*> apcm{ g_pcm };
 
     // Retail first searches for the best off-screen slot. It only permits an
     // on-screen spawn on the second pass when no off-screen slot is available.
@@ -685,14 +692,20 @@ void RespawnCrfodk(CRFODKSPAWN* pspawn)
                 GetXfmPos(slot.pxfmSpawn, &spawnPos);
 
                 if (pass == 0) {
+                    bool onScreen = false;
+                    for (CM* pcm : apcm) {
                     glm::vec3 screen;
-                    ConvertCmWorldToScreen(g_pcm, &slot.palo->xf.posWorld, &screen);
-                    if (screen.x >= -1.0f && screen.x <= 1.0f &&
-                        screen.y >= -1.0f && screen.y <= 1.0f)
+                        ConvertCmWorldToScreen(pcm, &slot.palo->xf.posWorld, &screen);
+                        onScreen |= screen.x >= -1.0f && screen.x <= 1.0f &&
+                            screen.y >= -1.0f && screen.y <= 1.0f;
+                    }
+                    if (onScreen)
                         continue;
                 }
 
-                float score = glm::length(ppo->xf.posWorld - spawnPos);
+                float score = FLT_MAX;
+                for (PO* ppo : apo)
+                    score = std::min(score, glm::length(ppo->xf.posWorld - spawnPos));
                 if (haveFirstSpawnPos)
                     score += glm::length(firstSpawnPos - spawnPos);
 
@@ -775,7 +788,8 @@ void OnCrfodkSpawnedDestroyed(CRFODKSPAWN* pspawn, CRFODB* pcrfodb)
         OID cur, goal;
         GetSmaCur(pspawn->psma, &cur);
         GetSmaGoal(pspawn->psma, &goal);
-        PO* ppo = PpoCur();
+        // Online the nearest target already excludes dying players.
+        PO* ppo = PpoNearestPlayer(pspawn);
         if (cur != (OID)1023 && goal != (OID)1023 && ppo != nullptr && ppo->pvtpo->pfnJthsCurrentPo(ppo) != (JTHS)2) {
             SetSmaGoal(pspawn->psma, (OID)1022);
 

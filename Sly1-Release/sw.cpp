@@ -27,6 +27,7 @@
 #include "runtime_error.h"
 #include <algorithm>
 #include <cstdio>
+#include <map>
 #include <cstring>
 #include <stdexcept>
 #include "jump.h"
@@ -245,7 +246,8 @@ void EnsureSwCallback(SW* psw, PFNMQ pfnmq, void* pvContext, MSGID msgid, std::s
 {
 	for (auto pmq = psw->pmqCallbackFirst; pmq; pmq = pmq->pmqNext)
 	{
-		if (pmq->pfnmq == pfnmq && pmq->pvContext == pvContext && pmq->msgid == msgid && pmq->pvCallbackData.get() == pvCallbackData.get())
+		if (pmq->pfnmq == pfnmq && pmq->pvContext == pvContext && pmq->msgid == msgid && pmq->pvCallbackData.get() == pvCallbackData.get()
+        )
 			return;
 	}
 
@@ -323,6 +325,7 @@ void ProcessSwCallbacks(SW* psw)
 		FreeSwMqList(psw, pmq);
 	}
 }
+
 
 void ProcessSwSpliceScheduledCallbacks(SW* psw, float dt)
 {
@@ -1347,7 +1350,9 @@ void ReleaseSwLetterbox(SW* psw)
 	--psw->cLetterbox;
 
 	if (psw->cLetterbox == 0)
+	{
 		g_letterbox.pvtblot->pfnHideBlot(&g_letterbox);
+	}
 }
 
 EXC* SetExcitement(SW* psw, IEXC iexc) 
@@ -1423,8 +1428,13 @@ void DeleteWorld(SW *psw)
 	// BLIPG objects that will be destroyed with this world.
 	ClearAllPendingFrames();
 
-	SwitchToIppo(-1);
+	// Deactivation may call SetFsp, which destroys a deployed decoy and
+	// dispatches gameplay/physics callbacks. A replicated decoy has no native
+	// contact allocation, and the entire world is being discarded here anyway.
+	// Clear the active Sly before deactivation so teardown cannot create new
+	// explosions, sounds or contacts against the departing world's objects.
 	g_pjt = nullptr;
+	SwitchToIppo(-1);
 	g_grfusr = 0;
 	g_cppo = 0;
 	UpdateGrfjoytFromGrfusr();

@@ -156,6 +156,10 @@ class LO : public BASIC
 	char *pchzName;
     std::shared_ptr <CFrame> pframe;
     std::shared_ptr <PXR> ppxr;
+    // Multiplayer (false in any other build): a copy that is only drawn, with no gameplay of its own; a converted
+    // map's fixed scenery.
+    bool presentationOnly = false;
+    bool customMapImmutable = false;
 };
 
 extern std::vector<std::shared_ptr<LO>> allWorldObjs;

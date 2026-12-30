@@ -11,7 +11,7 @@ void StartupBrx()
 	BuildEopids();
 }
 
-LO* PloNew(CID cid, SW* psw, ALO* paloParent, OID oid, int isplice)
+static LO* PloNewWithPresentation(CID cid, SW* psw, ALO* paloParent, OID oid, int isplice, bool presentation)
 {
 	// Loading class object vtable
 	VTLO *pvtlo = (VTLO*)g_mpcidpvt[cid];
@@ -23,6 +23,9 @@ LO* PloNew(CID cid, SW* psw, ALO* paloParent, OID oid, int isplice)
 	plo->pvtlo = pvtlo;
 	// Storing the object ID with object
 	plo->oid = oid;
+    // InitLo activates the hierarchy. Mark local effects before that happens,
+    // so their SO hooks cannot claim authoritative collision slots.
+    plo->presentationOnly = presentation;
 
     
 	if (cid == CID_SW)
@@ -49,6 +52,16 @@ LO* PloNew(CID cid, SW* psw, ALO* paloParent, OID oid, int isplice)
 
 	// Returining newly made objects
 	return plo;
+}
+
+LO* PloNew(CID cid, SW* psw, ALO* paloParent, OID oid, int isplice)
+{
+    return PloNewWithPresentation(cid, psw, paloParent, oid, isplice, false);
+}
+
+LO* PloNewPresentationRipg(SW* psw)
+{
+    return PloNewWithPresentation(CID_RIPG, psw, nullptr, OID_Nil, -1, true);
 }
 
 int IploFromStockOid(int oid)

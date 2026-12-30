@@ -15,7 +15,7 @@ void RenderSpark(SPARK* pspark, CM* pcm)
     if (pspark == nullptr || pcm == nullptr)
         return;
 
-    const float age = g_clock.t - pspark->tCreated;
+    const float age = ParticlePresentationTime() - pspark->tCreated;
     const float tailDuration = glm::min(age, pspark->dtTail);
     glm::vec3 posTail = pspark->pos - pspark->v * tailDuration;
 

@@ -31,3 +31,6 @@ extern float g_rtClockDebug;
 extern float g_rtClockPowerUp;
 extern float g_rtClock;
 extern int g_targetFrameRate;
+
+// Particle birth, ageing and drawing share a client-owned visual clock online; without multiplayer this is g_clock.t.
+float ParticlePresentationTime();

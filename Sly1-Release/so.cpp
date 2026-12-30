@@ -74,6 +74,10 @@ int GetSoSize()
 void OnSoAdd(SO *pso)
 {
 	SW* psw = pso->psw;
+    if (pso->presentationOnly && pso->pvtlo->cid == CID_RIPG) {
+        OnAloAdd(pso);
+        return;
+    }
 
 	psw->cpsoAll++;
 
@@ -103,6 +107,10 @@ void OnSoAdd(SO *pso)
 
 void OnSoRemove(SO* pso)
 {
+    if (pso->presentationOnly && pso->pvtlo->cid == CID_RIPG) {
+        OnAloRemove(pso);
+        return;
+    }
 	SW* psw = pso->psw;
 	SO* root = (SO*)pso->paloRoot;
 
@@ -214,7 +222,7 @@ void CloneSo(SO* pso, SO* psoBase)
 	// equivalent and rebases all of those internal links to this instance.
 	CloneGeom(&psoBase->geomLocal, nullptr, &pso->geomLocal);
 	pso->geomWorld = psoBase->geomWorld;
-	pso->plvo = psoBase->plvo;
+	pso->plvo = psoBase->plvo ? std::make_shared<LVO>(*psoBase->plvo) : nullptr;
 
 	pso->sRadiusSelf = psoBase->sRadiusSelf;
 	pso->sRadiusAll = psoBase->sRadiusAll;
@@ -242,7 +250,9 @@ void CloneSo(SO* pso, SO* psoBase)
 	pso->drot = psoBase->drot;
 
 	pso->pxa = nullptr;
-	pso->pxpInternal = psoBase->pxpInternal;
+	// Contacts are rebuilt by the solver for this instance. Sharing the linked
+	// list lets either actor free contacts still used by the other actor.
+	pso->pxpInternal = nullptr;
 	pso->grfpvaXpValid = 0;
 
 	pso->ipsoRoot = psoBase->ipsoRoot;

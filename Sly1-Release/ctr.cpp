@@ -71,7 +71,7 @@ float DtVisibleCtr(CTR* pctr)
     return dt;
 }
 
-void UpdateCtr(CTR* pctr)
+static void UpdateCtrImpl(CTR* pctr, bool callbacks)
 {
     UpdateBlot(pctr);
 
@@ -101,7 +101,7 @@ void UpdateCtr(CTR* pctr)
             pctr->nDisplay = std::min(display + delta, target);
     }
 
-    if (pctr->nDisplay == *pctr->pnActual && pctr->pfnsmack != nullptr)
+    if (callbacks && pctr->nDisplay == *pctr->pnActual && pctr->pfnsmack != nullptr)
     {
         pctr->pfnsmack(pctr->pv);
         pctr->pfnsmack = nullptr;
@@ -126,6 +126,9 @@ void UpdateCtr(CTR* pctr)
     ResizeBlot(pctr, dx, dy);
     pctr->pfont->PopScaling();
 }
+
+void UpdateCtr(CTR* pctr) { UpdateCtrImpl(pctr, true); }
+void UpdateCtrPresentation(CTR* pctr) { UpdateCtrImpl(pctr, false); }
 
 void RebuildCtrAchzDraw(CTR* pctr)
 {

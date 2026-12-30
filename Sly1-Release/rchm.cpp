@@ -154,7 +154,7 @@ void CloneRchm(RCHM* prchm, RCHM* prchmBase)
     prchm->ioCenter = prchmBase->ioCenter;
     prchm->lhubCenter = prchmBase->lhubCenter;
     prchm->posCenter = prchmBase->posCenter;
-    prchm->geomLocal = prchmBase->geomLocal;
+    CloneGeomCpu(&prchmBase->geomLocal, nullptr, &prchm->geomLocal);
     prchm->gRadiusSquared = prchmBase->gRadiusSquared;
     prchm->dtPause = prchmBase->dtPause;
 
@@ -166,11 +166,18 @@ void CloneRchm(RCHM* prchm, RCHM* prchmBase)
     // Shallow copy of the std::vector members
     prchm->mpiposrch = prchmBase->mpiposrch; // Shallow copy the vector of RCH objects
     prchm->atwr = prchmBase->atwr; // Shallow copy the vector of TWR objects
+    prchm->ctwr = prchmBase->ctwr;
     prchm->mpibsptwdCat = prchmBase->mpibsptwdCat; // Shallow copy the vector of TWD objects
     for (int i = 0; i < 24; i++)
         prchm->ablrch[i] = prchmBase->ablrch[i];
 
-    prchm->bspcCat = prchmBase->bspcCat;
+    CloneBspc(&prchmBase->geomLocal, &prchmBase->bspcCat,
+              &prchm->geomLocal, &prchm->bspcCat);
+    // TWD pointers refer to this map's own triangle array, not the template.
+    for (auto& wedge:prchm->mpibsptwdCat) {
+        for (auto** triangle:{&wedge.ptwrNeg,&wedge.ptwrPos})
+            if (*triangle) *triangle=prchm->atwr.data()+(*triangle-prchmBase->atwr.data());
+    }
 }
 
 void PostRchmLoad(RCHM* prchm)
@@ -178,13 +185,16 @@ void PostRchmLoad(RCHM* prchm)
     constexpr int cbl = 24;
     const int cbBl = static_cast<int>(sizeof(BLRCH));
 
+    if (!prchm->ownedBindings) {
     PostLoLoad(prchm);
 
     prchm->paloHost = static_cast<ALO*>(PloFindSwNearest(prchm->psw, static_cast<OID>(prchm->oidHost), prchm));
+    }
 
     if (prchm->paloHost == nullptr)
         return;
 
+    if (!prchm->ownedBindings)
     prchm->paloTouch = static_cast<ALO*>(PloFindSwChild(prchm->psw, static_cast<OID>(prchm->oidTouch), prchm->paloHost));
 
     if (prchm->paloTouch == nullptr)
@@ -194,6 +204,7 @@ void PostRchmLoad(RCHM* prchm)
     {
         BLRCH& blrch = prchm->ablrch[i];
 
+        if (!prchm->ownedBindings)
         blrch.paseg = static_cast<ASEG*>(PloFindSwChild(prchm->psw, static_cast<OID>(blrch.oidAseg), prchm->paloHost));
 
         if (blrch.paseg != nullptr)
@@ -202,6 +213,10 @@ void PostRchmLoad(RCHM* prchm)
 
     FillBlAmrsg(cbBl, cbl, prchm->ablrch, offsetof(BLRCH, mprchsmrsg), 2, (OID*)s_mprchsoid);
     EnsureAsegBlendDynamic(prchm->paloHost, cbBl, cbl, prchm->ablrch, 1, &s_mpimrsgcibReach, &s_mpimrsgccmrsgReach, &prchm->pasegbl);
+
+    if (!prchm->pasegbl || prchm->pasegbl->amrsgc.empty() ||
+        prchm->pasegbl->amrsgc[0].amrsg.size()<2)
+        return;
 
     if (prchm->pasegbl->nPriority == 0)
         prchm->pasegbl->nPriority = 1;

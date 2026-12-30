@@ -134,7 +134,7 @@ void ReadGeom(GEOM *pgeom, CBinaryInputStream *pbis)
     }
 }
 
-void CloneGeom(GEOM* pgeomSrc, glm::mat4* pdmat, GEOM* pgeomDst)
+void CloneGeomCpu(GEOM* pgeomSrc, glm::mat4* pdmat, GEOM* pgeomDst)
 {
     pgeomDst->sRadius = pgeomSrc->sRadius;
 
@@ -177,6 +177,12 @@ void CloneGeom(GEOM* pgeomSrc, glm::mat4* pdmat, GEOM* pgeomDst)
                 pgeomDst->asurf[i].gDot = glm::dot(normal, pgeomDst->apos[ipos]);
         }
     }
+
+}
+
+void CloneGeom(GEOM* pgeomSrc, glm::mat4* pdmat, GEOM* pgeomDst)
+{
+    CloneGeomCpu(pgeomSrc, pdmat, pgeomDst);
 
 	if (g_fDeveloperDebugMode)
     {

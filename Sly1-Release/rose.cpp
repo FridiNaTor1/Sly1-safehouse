@@ -25,7 +25,7 @@ void UpdateRose(ROSE* prose, float dt)
     if (prose->dtLifetime <= 0.0f)
         return;
 
-    const float u = (g_clock.t - prose->tCreated) / prose->dtLifetime;
+    const float u = (ParticlePresentationTime() - prose->tCreated) / prose->dtLifetime;
 
     float duSpin = 0.0f;
 
@@ -83,7 +83,7 @@ void RenderRose(ROSE* prose, CM* pcm)
 
     ahp[chp] = ahp[0];
 
-    const float u = glm::clamp((g_clock.t - prose->tCreated) / prose->dtLifetime, 0.0f, 1.0f);
+    const float u = glm::clamp((ParticlePresentationTime() - prose->tCreated) / prose->dtLifetime, 0.0f, 1.0f);
 
     float sOpening = 0.0f;
 
@@ -236,7 +236,7 @@ void SetRoseRoses(ROSE* prose, ROSES roses)
     float uPrevious = 0.0f;
 
     if (prose->dtLifetime > 0.0f)
-        uPrevious = glm::clamp((g_clock.t - prose->tCreated) / prose->dtLifetime, 0.0f, 1.0f);
+        uPrevious = glm::clamp((ParticlePresentationTime() - prose->tCreated) / prose->dtLifetime, 0.0f, 1.0f);
 
     switch (roses)
     {
@@ -266,7 +266,7 @@ void SetRoseRoses(ROSE* prose, ROSES roses)
     const float uNew = wasTransitioning && isTransitioning ? 1.0f - uPrevious : 0.0f;
 
     prose->roses = roses;
-    prose->tCreated = g_clock.t - uNew * prose->dtLifetime;
+    prose->tCreated = ParticlePresentationTime() - uNew * prose->dtLifetime;
 }
 
 int SgnCmpHp(const void* pv0, const void* pv1)

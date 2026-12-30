@@ -1102,8 +1102,9 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
             return ret;
         }
 
+        BASIC* receiver = method->m_pbasic;
         ret = method->m_pfnthunk(
-            method->m_pbasic,
+            receiver,
             argumentCount,
             operands);
 

@@ -39,8 +39,11 @@ void CalculateActDefaultAck(ACT* pact);
 void SnapAct(ACT* pact, int fForce);
 void CalculateAloPositionSpring(ALO* palo, float dt, const glm::vec3* pposGoal, const glm::vec3* pvGoal, glm::vec3* pdv);
 void ProjectActPosition(ACT* pact);
+void ProjectActPositionAt(ACT* pact, float dt, float t, glm::vec3 posGoal, glm::vec3 vGoal);
 void CalculateAloRotationSpring(ALO* palo, float dt, glm::mat3* pmatGoal, glm::vec3* pwGoal, glm::vec3* pdw);
 void ProjectActRotation(ACT* pact);
+void ProjectActRotationAt(ACT* pact, float dt, float t, glm::mat3 matGoal, glm::vec3 wGoal,
+                          bool hasTwist, float radTwistGoal, float dradTwistGoal);
 void ProjectActPose(ACT* pact, int ipose);
 void PredictAloPosition(ALO* palo, float dtOffset, glm::vec3* ppos, glm::vec3* pv);
 void PredictAloRotation(ALO* palo, float dtOffset, glm::mat3* pmat, glm::vec3* pw);

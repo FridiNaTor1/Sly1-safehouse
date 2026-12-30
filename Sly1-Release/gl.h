@@ -264,7 +264,7 @@ class GL
 	float aspectRatio;
 	AspectMode aspectMode;
 
-	void InitGL();
+	void InitGL(bool fVisible = true);
 	void CreateFramebuffers(int w, int h);
 	bool ResizeFramebuffers(int w, int h);
 	void UpdateGLProjections();

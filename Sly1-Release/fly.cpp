@@ -5,6 +5,7 @@
 #include "landing.h"
 #include "expl.h"
 #include "expls.h"
+#include "playertarget.h"
 
 FLY* NewFly()
 {
@@ -809,15 +810,17 @@ FLYS FlysAttemptedFlyLanding(FLY* pfly)
 
 int FShouldFlyFlee(FLY* pfly)
 {
-    PO* ppo = PpoCur();
-
-    if (ppo == nullptr)
-        return 0;
-
+    // Any approaching player scares the fly.
+    for (PO* ppo : ApoPlayers(pfly->psw))
+    {
     const glm::vec3 posPoSoon = ppo->xf.posWorld + ppo->xf.v * 0.5f;
     const glm::vec3 dpos = posPoSoon - pfly->xf.posWorld;
 
-    return glm::dot(dpos, dpos) < pfly->sFlee * pfly->sFlee;
+        if (glm::dot(dpos, dpos) < pfly->sFlee * pfly->sFlee)
+            return 1;
+    }
+
+    return 0;
 }
 
 int FFilterFly(FLY* pfly, SO* pso) 

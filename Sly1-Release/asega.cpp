@@ -124,6 +124,60 @@ ACTSEG* PactsegFindAsega(ASEGA* pasega, OID oid)
 
 void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
 {
+    if (pasega->presentationOnly || (pasega->paloRoot && pasega->paloRoot->presentationOnly)) {
+        // Portrait morphs and expression state machines are local visual
+        // state. Resolve mutable targets only in this portrait's private tree:
+        // identical OIDs also exist on authoritative world actors.
+        if(pasega->paloRoot && pasega->paloRoot->presentationOnly) {
+            const auto find=[&](auto&& self,ALO* actor,OID oid,unsigned depth)->ALO* {
+                if(!actor || !actor->presentationOnly || depth>128) return nullptr;
+                if(FMatchesLoName(actor,oid)) return actor;
+                for(auto* child=actor->dlChild.ploFirst;child;child=child->dleChild.ploNext)
+                    if(FIsBasicDerivedFrom(child,CID_ALO)) if(auto* found=self(self,static_cast<ALO*>(child),oid,depth+1)) return found;
+                return nullptr;
+            };
+            if(pea->eatyp==EATYP_PoseCombo) {
+                if(auto* target=find(find,pasega->paloRoot,pea->posecombo.oidTarget,0))
+                    SetAloPoseCombo(target,pea->posecombo.oidCombo);
+            } else if((pea->eatyp==EATYP_SetSmGoal || pea->eatyp==EATYP_RetractSm) &&
+                      pasega->paseg && pasega->paseg->psw) {
+                const auto oidRoot=pea->eatyp==EATYP_SetSmGoal ? OID(pea->setsm.oidRoot) : pea->retractsm.oidRoot;
+                const auto oidSm=pea->eatyp==EATYP_SetSmGoal ? OID(pea->setsm.oidSm) : pea->retractsm.oidSm;
+                auto* target=find(find,pasega->paloRoot,oidRoot,0);
+                // Lipsync resources are authored against a proxy parent
+                // (for example Sly's 2108), while the TV draws its speaker
+                // child (2109). ApplyAseg already substitutes that child as
+                // the animation root. Preserve the same substitution here,
+                // without admitting any unrelated world target.
+                if(!target && oidRoot==pasega->paseg->oidRoot)
+                    target=pasega->paloRoot;
+                // SM definitions are shared immutable resources; each applied
+                // SMA and its bound animations belong to the private target.
+                // Expression definitions live inside the speaker's proxy,
+                // while lipsync clips live under the dialogue. Preserve the
+                // native speaker context when looking up immutable resources;
+                // the separate target search above still admits private nodes
+                // only. A dialogue context cannot see these proxy-local SMs.
+                auto* definition=PloFindSwObject(pasega->paseg->psw,260,oidSm,pasega->paloRoot);
+                if(target && definition && FIsBasicDerivedFrom(definition,CID_SM)) {
+                    auto* sm=static_cast<SM*>(definition);
+                    auto* state=PsmaFindSm(sm,target);
+                    if(pea->eatyp==EATYP_RetractSm) {
+                        if(state) RetractSma(state);
+                    } else if(IsmsFindSmOptional(sm,OID(pea->setsm.oidState))>=0) {
+                        if(!state) state=PsmaApplySm(sm,target,OID(pea->setsm.oidState),1);
+                        if(state) SetSmaGoal(state,OID(pea->setsm.oidState));
+                    }
+                }
+            } else if(pea->eatyp==EATYP_Retract && pasega->paseg && pasega->paseg->psw) {
+                // Natural lipsync completion must release its private pose
+                // controllers and notify the presentation dialogue.
+                RetractAsega(pasega);
+                *pfRetracted=1;
+            }
+        }
+        return;
+    }
     ASEG* paseg = pasega->paseg;
     SW* psw = paseg->psw;
 
@@ -273,7 +327,15 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
         case EATYP_EnableCamera:
         case EATYP_DisableCamera:
         {
-            CAMERA* pcamera = static_cast<CAMERA*>(PloFindSwObject(psw, 4, pea->object.oid, paseg));
+            // Camera events must select the same instance as this clip's
+            // transform channel. A shared definition's parent still points
+            // at the authored host hierarchy when a guest plays the clip.
+            // Looking up from that definition enables an unanimated host
+            // shot instead of the collector's already bound private shot.
+            auto* channel = PactsegFindAsega(pasega, pea->object.oid);
+            CAMERA* pcamera = channel && FIsBasicDerivedFrom(channel->palo, CID_CAMERA)
+                ? static_cast<CAMERA*>(channel->palo)
+                : static_cast<CAMERA*>(PloFindSwObject(psw, 4, pea->object.oid, paseg));
 
             if (!pcamera)
                 break;
@@ -612,7 +674,6 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
                 --pasega->ieaCur;
                 *pfRetracted = 1;
             }
-
             break;
         }
 
@@ -906,6 +967,7 @@ void RetractAsega(ASEGA* pasega)
         HandleAsegaEvent(pasega, &ea, &fRetracted);
     }
 
+
     SendAsegaMessage(pasega, MSGID_asega_retracted, pasega);
 
     FreeSwMqList(psw, pasega->pmqFirst);
@@ -939,6 +1001,7 @@ void RetractAsega(ASEGA* pasega)
         DropPamb(&pasega->pambContinuous);
 
     void* apvArgs[1] = { &pasega->paloRoot };
+    if (!pasega->presentationOnly && (!pasega->paloRoot || !pasega->paloRoot->presentationOnly))
     HandleLoSpliceEvent(static_cast<LO*>(paseg), 11, 1, apvArgs);
 
 }

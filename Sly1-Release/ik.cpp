@@ -1,4 +1,6 @@
 #include "ik.h"
+#include "movetrig.h"
+#include "playertarget.h"
 
 IKH* NewIkh()
 {
@@ -17,7 +19,7 @@ void CloneIkh(IKH* pikh, IKH* pikhBase)
 
 void SetIkhTarget(IKH* pikh, ALO* ploTarget, const glm::vec3* pvTarget)
 {
-	if (ploTarget == nullptr || ploTarget == (ALO*)PpoCur()) 
+	if (ploTarget == nullptr || FIsPlayerPo(ploTarget))
 	{
 		pikh->fTarget = 0;
 		pikh->ploTarget = nullptr;
@@ -160,7 +162,7 @@ void SolveAloIK(ALO* palo)
 	float cosElbow = ((sTarget * sTarget - sUpper * sUpper) - sLower * sLower) / (2.0f * sUpper * sLower);
 	cosElbow = glm::clamp(cosElbow, -1.0f, 1.0f);
 
-	const float radElbowTarget = std::acos(cosElbow);
+	const float radElbowTarget = movetrig::acos(cosElbow);
 
 	glm::mat3 matElbow;
 	LoadRotateMatrixRad(radElbowTarget - radElbowCurrent, &normalElbow, &matElbow);

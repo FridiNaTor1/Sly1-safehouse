@@ -1,4 +1,5 @@
 #include "murray.h"
+#include "playertarget.h"
 #include "rwm.h"
 #include "turret.h"
 #include "aseg.h"
@@ -158,6 +159,11 @@ void UpdateMurraySgs(MURRAY* pmurray)
             }
 
             MURRAY* ppoCur = (MURRAY*)PpoCur();
+            if (FTargetAllPlayers()) {
+                // Face the nearest player unless Murray is someone's avatar.
+                if (FIsPlayerPo(pmurray)) return;
+                ppoCur = (MURRAY*)PpoNearestPlayer(pmurray);
+            }
             if (!ppoCur || ppoCur == pmurray) {
                 return;
             }

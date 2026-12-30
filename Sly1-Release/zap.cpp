@@ -170,15 +170,8 @@ void CloneVolzp(VOLZP* pvolzp, VOLZP* pvolzpBase)
 	CloneTzp(pvolzp, pvolzpBase);
 }
 
-void UpdateVolzp(VOLZP* pvolzp, float dt)
+static void ZapVolumePlayer(VOLZP* pvolzp, PO* player)
 {
-	UpdateSo(pvolzp, dt);
-
-	if (g_fDisableDeathBarriers && pvolzp->zpd.zpk == ZPK_Pit)
-		return;
-
-	PO* player = PpoCur();
-
 	if (player == nullptr)
 		return;
 
@@ -283,6 +276,15 @@ void UpdateVolzp(VOLZP* pvolzp, float dt)
 	InflictZpdZap(&pvolzp->zpd, pxp, &zpr);
 	player->pvtpo->pfnFTakePoDamage(player, &zpr);
 	FreeSwXpList(pvolzp->psw, pxp);
+}
+
+void UpdateVolzp(VOLZP* pvolzp, float dt)
+{
+	UpdateSo(pvolzp, dt);
+	if (g_fDisableDeathBarriers && pvolzp->zpd.zpk == ZPK_Pit)
+		return;
+
+	ZapVolumePlayer(pvolzp, PpoCur());
 }
 
 void DeleteVolzp(VOLZP *pvolzp)
