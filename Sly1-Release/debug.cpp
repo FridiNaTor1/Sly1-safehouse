@@ -1,4 +1,5 @@
 #include "debug.h"
+#define STBIW_WINDOWS_UTF8
 #define  STB_IMAGE_WRITE_IMPLEMENTATION 
 #include <stb/stb_image_write.h>
 #include "render.h"
@@ -3729,7 +3730,7 @@ void ExportTextures()
         if (!GetBmpBaseRgba8(bmp, rgbaReadback, rgbaPixels))
             return false;
 
-        const std::string outputName = outputPath.string();
+        const std::string outputName = cane::utf8(outputPath);
         stbi_flip_vertically_on_write(flipVertically ? 1 : 0);
         const int written = stbi_write_png(outputName.c_str(),
             static_cast<int>(bmp->bmpWidth), static_cast<int>(bmp->bmpHeight), 4,
