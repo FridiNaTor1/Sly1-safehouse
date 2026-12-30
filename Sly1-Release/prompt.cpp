@@ -2798,8 +2798,14 @@ void UpdatePromptActive(PROMPT* pprompt, JOY* pjoy)
         g_coinctr.pvtcoinctr->pfnHideBlot(&g_coinctr);
     }
 
+#ifdef CANE_MULTIPLAYER
+    // A session's menu has more rows; with more than seven it reaches where the number stands.
+    const bool percentHasRoom = !cane::coop::onlineEngineActive() || promptResponseCount <= 7;
+#else
+    const bool percentHasRoom = true;
+#endif
     const bool showPercentCompletion =
-        (prk == PRK_PauseMenu && showCampaign) ||
+        (prk == PRK_PauseMenu && showCampaign && percentHasRoom) ||
         prk == PRK_MemcardChooseSaveSlot ||
         prk == PRK_MemcardChooseLoadSlot;
 
