@@ -202,6 +202,12 @@ void DrawOneWay()
         return;
     }
 
+#ifdef CANE_MULTIPLAYER
+    // A converted map's light, a picture of its own (SUBGLOB::glLightMap); never with the game's own data.
+    if (projectedVolumeFinalPass == 3)
+        FragColor.rgb = (texture(ambientMap, vertexColor.rg).rgb * diffuseTex.rgb) * projectedVolumeColor.rgb * op.darken;
+    else
+#endif
     FragColor.rgb = (vertexColor.rgb * diffuseTex.rgb) * projectedVolumeColor.rgb * op.darken;
 
     float alpha = diffuseTex.a * vertexColor.a * projectedVolumeColor.a;
