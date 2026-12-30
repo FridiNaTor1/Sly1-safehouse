@@ -316,6 +316,15 @@ bool FPalVideoStandard()
     return s_contentPackage.region == CONTENT_REGION::Pal;
 }
 
+int ContentFrameRate()
+{
+#ifdef CANE_MULTIPLAYER
+    return 60;
+#else
+    return FPalVideoStandard() ? 50 : 60;
+#endif
+}
+
 bool FJapaneseContent()
 {
     return s_contentPackage.region == CONTENT_REGION::NtscJ;

@@ -1084,7 +1084,7 @@ void StartupSaveData(SAVEDATA* psaveData)
 	else
 	{
 		settings = CaptureVideoSettings();
-		settings.frameRate = FPalVideoStandard() ? 50 : 60;
+		settings.frameRate = ContentFrameRate();
 		settings.autoIconify = 0;
 		SetDefaultAudioSettings(settings);
 		ApplySavedVideoSettings(settings);
