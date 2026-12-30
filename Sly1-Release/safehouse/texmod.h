@@ -46,4 +46,25 @@ std::string TextureModName(const std::vector<uint8_t>& rgba, uint32_t width, uin
 // .iso or a .zip of it.
 int Ps3HdTexturesCommand(const std::filesystem::path& installation, const std::string& source, const std::string& out, bool png);
 
+#ifdef __SWITCH__
+#include <memory>
+// (the Switch) A level's texture mods read and decoded on the other cores while LoadTexturesFromBrx uploads, as the SD
+// card and the console's CPU made each replacement a stall of the load. Push each image with its bytes (when active: texture
+// mods, not dumping); Take is FTextureReplacement for an image, with the pushed one's answer waited for.
+class CTextureModPrefetch
+{
+public:
+    explicit CTextureModPrefetch(size_t cimage);
+    ~CTextureModPrefetch();
+    CTextureModPrefetch(const CTextureModPrefetch&) = delete;
+    CTextureModPrefetch& operator=(const CTextureModPrefetch&) = delete;
+    bool FActive() const { return m_p != nullptr; }
+    void Push(size_t index, const BMP& image, std::vector<uint8_t> bytes);
+    bool Take(size_t index, const BMP& image, std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height);
+
+private:
+    std::shared_ptr<struct TEXMODPREFETCH> m_p;
+};
+#endif
+
 #endif

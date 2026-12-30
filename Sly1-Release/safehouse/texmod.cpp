@@ -26,6 +26,11 @@
 
 #include <safehouse/texture_pak.h>
 
+#ifdef __SWITCH__
+#include <safehouse/switch/job_pool.h>
+#include <condition_variable>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace
@@ -195,7 +200,8 @@ const std::unordered_map<std::string, fs::path>& ModTextures()
 enum class MODRESULT { None, Unchanged, Replaced };
 
 // The replacement of an image whose level 0 is `original`, named `name`: Replaced with its RGBA (rows as the level
-// stores them) and size, Unchanged when those are the original's, else None. It writes no shared state.
+// stores them) and size, Unchanged when those are the original's, else None. It writes no shared state (the Switch's
+// prefetch runs it on its workers).
 MODRESULT FindReplacement(const BMP& image, const std::vector<uint8_t>& original, const std::string& name,
                           std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height)
 {
@@ -213,7 +219,12 @@ MODRESULT FindReplacement(const BMP& image, const std::vector<uint8_t>& original
     }
     else
     {
+#ifdef __SWITCH__
+        // (one read of the whole file: the SD card's file system pays for every read, and stb_image reads 128 bytes at a time)
+        if (CaneSwitch::ReadFile(cane::utf8(path).c_str(), file)) pixels = stbi_load_from_memory(file.data(), int(file.size()), &pw, &ph, nullptr, 4);
+#else
         pixels = stbi_load(cane::utf8(path).c_str(), &pw, &ph, nullptr, 4);
+#endif
     }
     if (pixels == nullptr || pw <= 0 || ph <= 0 || pw > 16384 || ph > 16384)
     {
@@ -342,6 +353,85 @@ bool FTextureReplacement(const BMP& image, std::vector<uint8_t>& rgba, uint32_t&
     }
 }
 
+#ifdef __SWITCH__
+// The prefetch's results, one slot per image (shared with its jobs: an exception's way out leaves them running)
+struct TEXMODPREFETCH
+{
+    struct SLOT
+    {
+        bool pushed = false, ready = false;
+        MODRESULT result = MODRESULT::None;
+        std::vector<uint8_t> rgba;
+        uint32_t width = 0, height = 0;
+    };
+    std::mutex mutex;
+    std::condition_variable cvReady;
+    std::vector<SLOT> aslot;
+};
+
+namespace
+{
+// (made after ModTextures' table, so the workers stop before it goes at the exit)
+CaneSwitch::JobPool& PrefetchPool()
+{
+    static CaneSwitch::JobPool s_pool(2);
+    return s_pool;
+}
+}  // namespace
+
+CTextureModPrefetch::CTextureModPrefetch(size_t cimage)
+{
+    if (!s_dumpDirectory.empty() || ModTextures().empty()) return;   // (FTextureReplacement's own way: dumping, no mods)
+    m_p = std::make_shared<TEXMODPREFETCH>();
+    m_p->aslot.resize(cimage);
+}
+
+CTextureModPrefetch::~CTextureModPrefetch()
+{
+    if (m_p) PrefetchPool().Clear();
+}
+
+void CTextureModPrefetch::Push(size_t index, const BMP& image, std::vector<uint8_t> bytes)
+{
+    if (!m_p || index >= m_p->aslot.size()) return;
+    m_p->aslot[index].pushed = true;
+    BMP copy = image;
+    copy.diffuseTexture = std::move(bytes);
+    PrefetchPool().Push([p = m_p, index, copy = std::move(copy)] {
+        TEXMODPREFETCH::SLOT slot;
+        try
+        {
+            std::vector<uint8_t> original;
+            if (DecodeLevel0(copy, original))
+                slot.result = FindReplacement(copy, original, TextureName(original, copy.bmpWidth, copy.bmpHeight), slot.rgba,
+                                              slot.width, slot.height);
+        }
+        catch (...) { slot = {}; }
+        slot.pushed = slot.ready = true;
+        std::lock_guard<std::mutex> lock(p->mutex);
+        p->aslot[index] = std::move(slot);
+        p->cvReady.notify_all();
+    });
+}
+
+bool CTextureModPrefetch::Take(size_t index, const BMP& image, std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height)
+{
+    if (!m_p || index >= m_p->aslot.size() || !m_p->aslot[index].pushed) return FTextureReplacement(image, rgba, width, height);
+    TEXMODPREFETCH::SLOT slot;
+    {
+        std::unique_lock<std::mutex> lock(m_p->mutex);
+        m_p->cvReady.wait(lock, [&] { return m_p->aslot[index].ready; });
+        slot = std::move(m_p->aslot[index]);
+    }
+    if (slot.result == MODRESULT::Unchanged) ++s_unchanged;
+    if (slot.result != MODRESULT::Replaced) return false;
+    ++s_replaced;
+    rgba = std::move(slot.rgba);
+    width = slot.width;
+    height = slot.height;
+    return true;
+}
+#endif
 
 void ReportTextureMods()
 {
