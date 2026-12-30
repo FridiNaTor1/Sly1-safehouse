@@ -3,11 +3,11 @@
 
 void PostLeafEmit(LEAF* pleaf, EMITB* pemitb)
 {
-    glm::vec3 lookDirection(
+    glm::vec3 lookDirection{ // braces: every compiler draws in this order
         GRandInRange(-1.0f, 1.0f),
         GRandInRange(-1.0f, 1.0f),
         GRandInRange(0.1f, 0.9f) + 0.1f
-    );
+    };
 
     LoadLookAtMatrix(&lookDirection, &pleaf->mat);
 }

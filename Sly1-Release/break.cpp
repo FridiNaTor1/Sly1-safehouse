@@ -483,22 +483,22 @@ void BreakBrk(BRK* pbrk)
 			bool fFixed = brpt == BRPT_Fixed || brpt == BRPT_RemainFixed;
 
 			if (fAlo && !fFixed) {
-				glm::vec3 v(
+				glm::vec3 v{ // braces: every compiler draws in this order
 					GRandInRange(-pbrk->svBreak, pbrk->svBreak),
 					GRandInRange(-pbrk->svBreak, pbrk->svBreak),
 					GRandInRange(-pbrk->svBreak, pbrk->svBreak)
-				);
+				};
 
 				float rPosToVelocity = GRandInRange(pbrk->lmBreakPosToV.gMin, pbrk->lmBreakPosToV.gMax);
 				v += pso->xf.pos * rPosToVelocity;
 
 				pso->pvtalo->pfnSetAloVelocityVec(pso, &v);
 
-				glm::vec3 w(
+				glm::vec3 w{ // braces: every compiler draws in this order
 					GRandInRange(-pbrk->swBreak, pbrk->swBreak),
 					GRandInRange(-pbrk->swBreak, pbrk->swBreak),
 					GRandInRange(-pbrk->swBreak, pbrk->swBreak)
-				);
+				};
 
 				pso->pvtalo->pfnSetAloAngularVelocityVec(pso, &w);
 

@@ -1397,7 +1397,7 @@ void DrawTvBands(TV* ptv)
         {
             distortionPoints[distortionPointCount++] =
             {
-                glm::vec2(GRandInRange(xMin, xMax), GRandInRange(yTop, yBottom)),
+                glm::vec2{GRandInRange(xMin, xMax), GRandInRange(yTop, yBottom)},
                 glm::vec2(0.0f)
             };
         }

@@ -1068,7 +1068,7 @@ int CpdprizeFindSwDprizes(SW* psw, CID cid, int cpdprizeMax, DPRIZE** apdprize)
 		candidates.push_back({ sDist, pdprize });
 	}
 
-	std::sort(candidates.begin(), candidates.end(), [](const SDPRIZE& lhs, const SDPRIZE& rhs)
+	std::stable_sort(candidates.begin(), candidates.end(), [](const SDPRIZE& lhs, const SDPRIZE& rhs)
 		{
 			// Removed prizes use FLT_MAX and must be consumed before any prize
 			// that is still active.  If the reusable pool is exhausted, recycle

@@ -332,7 +332,7 @@ int ChpBuildConvexHullScreen(const glm::vec3* pposCenter, int chp, HP* ahp)
         ahp[i].radHull = std::atan2(delta.y, delta.x);
     }
 
-    std::sort(ahp + 1, ahp + chp, [](const HP& a, const HP& b)
+    std::stable_sort(ahp + 1, ahp + chp, [](const HP& a, const HP& b)
     {
         return a.radHull < b.radHull;
     });
@@ -398,7 +398,7 @@ int ChpBuildConvexHullXY(const glm::mat4* pmat, int chp, HP* ahp)
     }
 
     // Equivalent to the original SgnCmpHp sorting.
-    std::sort(ahp + 1, ahp + chp, [](const HP& a, const HP& b)
+    std::stable_sort(ahp + 1, ahp + chp, [](const HP& a, const HP& b)
     {
         return a.radHull < b.radHull;
     });

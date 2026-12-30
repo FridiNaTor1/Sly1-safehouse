@@ -297,13 +297,14 @@ void FindPathAStar(CG* pcg, CGV* pcgvStart, CGV* pcgvEnd, int cpcgvMax, int* pcp
         CGV* pcgv;
         float gCost;
         float fCost;
+        unsigned order; // of two equal ways the older one: the same on every machine
     };
 
     struct ASTARCOMPARE
     {
         bool operator()(const ASTARNODE& lhs, const ASTARNODE& rhs) const
         {
-            return lhs.fCost > rhs.fCost;
+            return lhs.fCost != rhs.fCost ? lhs.fCost > rhs.fCost : lhs.order > rhs.order;
         }
     };
 
@@ -314,7 +315,8 @@ void FindPathAStar(CG* pcg, CGV* pcgvStart, CGV* pcgvEnd, int cpcgvMax, int* pcp
 
     pathDist[pcgvStart] = 0.0f;
     parent[pcgvStart] = nullptr;
-    queue.push({ pcgvStart, 0.0f, glm::distance(pcgvStart->pos, pcgvEnd->pos) });
+    unsigned pushed = 0;
+    queue.push({ pcgvStart, 0.0f, glm::distance(pcgvStart->pos, pcgvEnd->pos), pushed++ });
 
     bool fFound = false;
 
@@ -362,7 +364,7 @@ void FindPathAStar(CG* pcg, CGV* pcgvStart, CGV* pcgvEnd, int cpcgvMax, int* pcp
             parent[pcgvNext] = pcgvCur;
 
             const float gHeuristic = glm::distance(pcgvNext->pos, pcgvEnd->pos);
-            queue.push({ pcgvNext, gPathDist, gPathDist + gHeuristic });
+            queue.push({ pcgvNext, gPathDist, gPathDist + gHeuristic, pushed++ });
         }
     }
 
