@@ -7,6 +7,7 @@
 #include "chkpnt.h"
 #include "debug.h"
 #include "fmv.h"
+#include "content.h"
 
 void StartupGame()
 {
@@ -138,26 +139,35 @@ uint32_t GetGameProgress()
     return progress;
 }
 
+// The films of the Hideout that the story unlocks. The Japanese disc has the films in another order, two more endings,
+// and the credits inside its endings: its executable (0x160A20..0x160CD8) has numbers of its own; Europe and Korea have
+// the USA disc's.
+struct FILMS
+{
+    uint32_t aIntro[GAMEWORLD_Clockwerk + 1], aDefeat[GAMEWORLD_Clockwerk + 1];
+    uint32_t keys, vaults, sprints;   // every key, every vault, every sprint
+    int endingFirst, endingAll, credits;   // PlayEndingFromCompletionFlag
+};
+
+static const FILMS& Films()
+{
+    static constexpr FILMS usa =
+    {
+        { 0, 1U << 4, 1U << 6, 1U << 8, 1U << 10, 1U << 12 }, { 0, 1U << 5, 1U << 7, 1U << 9, 1U << 11, 0 },
+        0xA002U, 0xC000U, 0x000CU, 13, 14, 15
+    };
+    static constexpr FILMS japan =
+    {
+        { 0, 1U << 2, 1U << 4, 1U << 6, 1U << 8, 1U << 10 }, { 0, 1U << 3, 1U << 5, 1U << 7, 1U << 9, 0 },
+        0x1800U, 0x6000U, 0x8000U, 11, 13, -1
+    };
+    return FJapaneseContent() ? japan : usa;
+}
+
 void UnlockWorldCutscene(GAMEWORLD gameworld)
 {
-    switch (gameworld) 
-    {
-        case GAMEWORLD_Underwater:
-        g_pgsCur->unlockedCutscenes = g_pgsCur->unlockedCutscenes | 16;
-        return;
-        case GAMEWORLD_Muggshot:
-        g_pgsCur->unlockedCutscenes = g_pgsCur->unlockedCutscenes | 64;
-        return;
-        case GAMEWORLD_Voodoo:
-        g_pgsCur->unlockedCutscenes = g_pgsCur->unlockedCutscenes | 256;
-        return;
-        case GAMEWORLD_Snow:
-        g_pgsCur->unlockedCutscenes = g_pgsCur->unlockedCutscenes | 1024;
-        return;
-        case GAMEWORLD_Clockwerk:
-        g_pgsCur->unlockedCutscenes = g_pgsCur->unlockedCutscenes | 4096;
-        return;
-    }
+    if (gameworld >= GAMEWORLD_Underwater && gameworld <= GAMEWORLD_Clockwerk)
+        g_pgsCur->unlockedCutscenes |= Films().aIntro[gameworld];
 }
 
 void SetWorldComplete(GAMEWORLD gameworld)
@@ -167,20 +177,20 @@ void SetWorldComplete(GAMEWORLD gameworld)
     switch (gameworld)
     {
         case GAMEWORLD_Underwater:
-        g_pgsCur->unlockedCutscenes |= 0x20;
+        g_pgsCur->unlockedCutscenes |= Films().aDefeat[gameworld];
         break;
 
         case GAMEWORLD_Muggshot:
-        g_pgsCur->unlockedCutscenes |= 0x80;
+        g_pgsCur->unlockedCutscenes |= Films().aDefeat[gameworld];
         break;
 
         case GAMEWORLD_Voodoo:
-        g_pgsCur->unlockedCutscenes |= 0x200;
+        g_pgsCur->unlockedCutscenes |= Films().aDefeat[gameworld];
         g_pgsCur->grfvault |= 0x10000;
         break;
 
         case GAMEWORLD_Snow:
-        g_pgsCur->unlockedCutscenes |= 0x800;
+        g_pgsCur->unlockedCutscenes |= Films().aDefeat[gameworld];
         break;
 
         case GAMEWORLD_Clockwerk:
@@ -194,19 +204,19 @@ void UnlockProgressRewards(uint32_t progressType)
     switch (progressType)
     {
         case 0x02:
-        g_pgsCur->unlockedCutscenes |= 0xA002U;
+        g_pgsCur->unlockedCutscenes |= Films().keys;
         g_pgsCur->fgs |= 0x0002U;
         break;
 
         case 0x04:
         if ((GetGameProgress() & 0x04U) != 0)
-            g_pgsCur->unlockedCutscenes |= 0xC000U;
+            g_pgsCur->unlockedCutscenes |= Films().vaults;
         break;
 
         case 0x08:
         if ((GetGameProgress() & 0x08U) != 0)
         {
-            g_pgsCur->unlockedCutscenes |= 0x000CU;
+            g_pgsCur->unlockedCutscenes |= Films().sprints;
             g_pgsCur->fgs |= 0x000CU;
         }
         break;
@@ -546,9 +556,9 @@ void PlayEndingFromCompletionFlag(int completionFlag)
 #endif
     int endingCutscene = -1;
     if (completionFlag == 4)
-        endingCutscene = 14;
+        endingCutscene = Films().endingAll;
     else if (completionFlag == 2)
-        endingCutscene = 13;
+        endingCutscene = Films().endingFirst;
 
     // The retail target at 0x00247AD0 is the Hideout level descriptor.
     LEVELINFO* hideout = PlevelinfoFromSearchKey(9);
@@ -560,7 +570,7 @@ void PlayEndingFromCompletionFlag(int completionFlag)
         // PlayAndUnlockMovie(endingCutscene, 15): QueueCutscene performs the
         // unlock and supports two queued movies in their playback order.
         const CUTSCENEINFO* ending = PcutsceneinfoFromId(endingCutscene);
-        const CUTSCENEINFO* credits = PcutsceneinfoFromId(15);
+        const CUTSCENEINFO* credits = PcutsceneinfoFromId(Films().credits);
         if (ending != nullptr)
             QueueCutscene(ending->identityId);
         if (credits != nullptr)
@@ -590,14 +600,14 @@ void UnlockVaultProgressRewards(int fgs)
         fgsCompletion = (FGS) GetGameProgress();
 
         if ((fgsCompletion & FGS_AllClues) != 0)
-            g_pgsCur->unlockedCutscenes |= 0xc000;
+            g_pgsCur->unlockedCutscenes |= Films().vaults;
 
         return;
     }
 
     if (fgs == FGS_HalfClues) 
     {
-        g_pgsCur->unlockedCutscenes |= 0xa002;
+        g_pgsCur->unlockedCutscenes |= Films().keys;
         g_pgsCur->fgs = (FGS)(g_pgsCur->fgs | FGS_HalfClues);
         return;
     }
@@ -608,7 +618,7 @@ void UnlockVaultProgressRewards(int fgs)
         if ((fgsCompletion & FGS_FirstVault) == 0)
             return;
 
-        g_pgsCur->unlockedCutscenes |= 0xc;
+        g_pgsCur->unlockedCutscenes |= Films().sprints;
         g_pgsCur->fgs = (FGS)(g_pgsCur->fgs | FGS_AllClues | FGS_FirstVault);
     }
 }
