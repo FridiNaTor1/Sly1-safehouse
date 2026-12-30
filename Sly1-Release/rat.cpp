@@ -1,4 +1,8 @@
 #include "rat.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/world_random.h"
+#endif
 #include "step.h"
 #include "emitter.h"
 #include "target.h"
@@ -248,8 +252,15 @@ void PresetRatAccel(RAT* prat, float dt)
     AccelSoTowardMatSmooth(prat, dt, &mat, &s_smpRatSpin);
 }
 
+#ifdef CANE_MULTIPLAYER
+static void AdvanceRatFrame(RAT* prat);
+#endif
 void UpdateRat(RAT* prat, float dt)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineHost() && cane::coop::worldStepping())
+        AdvanceRatFrame(prat);
+#endif
     // Nearest player for the hidden check; every player can scare the group.
     PO* ppo = PpoNearestPlayer(prat);
     const std::vector<PO*> apo = ApoPlayers(prat->psw);
@@ -476,6 +487,24 @@ void AdjustRatXpVelocity(RAT* prat, XP* pxp, int ixpd)
     pxp->axpd[ixpd].v += v;
 }
 
+#ifdef CANE_MULTIPLAYER
+// The running frame decides when a rat turns or leaps (UpdateRat): at the host the step counts it, not the picture
+#define PICTURE_ADVANCES !cane::coop::onlineHost() &&
+static void AdvanceRatFrame(RAT* prat)
+{
+    const bool flee = prat->rats == RATS_Flee;
+    const int cpalo = flee ? prat->cpaloRenderFlee : prat->cpaloRenderScurry;
+    const float dsFrame = flee ? prat->dsFrameFlee : prat->dsFrameScurry;
+    const glm::vec3 dpos = prat->xf.posWorld - prat->posFrameLast;
+    if ((!flee && prat->rats != RATS_Scurry) || prat->fRemerge || cpalo <= 0 || !(dsFrame * dsFrame < glm::dot(dpos, dpos)))
+        return;
+    prat->posFrameLast = prat->xf.posWorld;
+    prat->ipaloRender = (prat->ipaloRender + 1) % cpalo;
+}
+#else
+#define PICTURE_ADVANCES
+#endif
+
 void RenderRatAll(RAT* prat, CM* pcm, RO* pro)
 {
     if (prat->rats == RATS_Hidden || prat->fRemerge)
@@ -493,7 +522,7 @@ void RenderRatAll(RAT* prat, CM* pcm, RO* pro)
             const glm::vec3 dpos = prat->xf.posWorld - prat->posFrameLast;
             int ipaloRender = prat->ipaloRender;
 
-            if (prat->dsFrameScurry * prat->dsFrameScurry < glm::dot(dpos, dpos))
+            if (PICTURE_ADVANCES prat->dsFrameScurry * prat->dsFrameScurry < glm::dot(dpos, dpos))
             {
                 assert(prat->cpaloRenderScurry > 0);
 
@@ -511,7 +540,7 @@ void RenderRatAll(RAT* prat, CM* pcm, RO* pro)
             const glm::vec3 dpos = prat->xf.posWorld - prat->posFrameLast;
             int ipaloRender = prat->ipaloRender;
 
-            if (prat->dsFrameFlee * prat->dsFrameFlee < glm::dot(dpos, dpos))
+            if (PICTURE_ADVANCES prat->dsFrameFlee * prat->dsFrameFlee < glm::dot(dpos, dpos))
             {
                 assert(prat->cpaloRenderFlee > 0);
 

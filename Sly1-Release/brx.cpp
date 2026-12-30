@@ -1,3 +1,4 @@
+#include <optional>
 #include "brx.h"
 #include "rwm.h"
 #include "sound.h"
@@ -17,7 +18,15 @@ static LO* PloNewWithPresentation(CID cid, SW* psw, ALO* paloParent, OID oid, in
 	VTLO *pvtlo = (VTLO*)g_mpcidpvt[cid];
 	
 	// Returning a address for the newly made object
+#ifdef CANE_MULTIPLAYER
+	// (what is only drawn has numbers of its own: the world's objects are counted alike on every machine)
+	std::optional<cane::coop::PictureDraws> shown;
+	if (presentation) shown.emplace();
+#endif
 	LO *plo = (LO*)pvtlo->pfnNewLo();
+#ifdef CANE_MULTIPLAYER
+	shown.reset();
+#endif
 
 	// Storing vtable with object
 	plo->pvtlo = pvtlo;

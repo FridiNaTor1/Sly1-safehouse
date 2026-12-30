@@ -1,5 +1,6 @@
 #include "tail.h"
 #ifdef CANE_MULTIPLAYER
+#include "network/picture_poses.h"
 #include "network/authority.h"
 #endif
 
@@ -204,6 +205,12 @@ void UpdateTailConstraintsAt(TAIL* ptail,float dt,float time)
 	// Retail advances its TSD chain once per game-clock tick; advancing it on
 	// every traversal applies the same dt repeatedly and makes the tail run at
 	// several times normal speed.
+#ifdef CANE_MULTIPLAYER
+	ALO* swinging = ptail->atsd.size() > (ptail->fUnlockRot != 0 ? 0u : 1u) ? ptail->atsd[ptail->fUnlockRot != 0 ? 0 : 1].ptail : nullptr;
+	cane::coop::pictureMoves(swinging);
+	if (cane::coop::pictureShowsAgain(swinging, time))
+		return;
+#endif
 	if (ptail->tUpdateConstraints == time)
 		return;
 

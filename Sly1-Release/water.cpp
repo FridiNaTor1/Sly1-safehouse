@@ -9,6 +9,7 @@
 #ifdef CANE_MULTIPLAYER
 #include "network/engine.h"
 #include "network/players.h"
+#include "network/world_random.h"
 #include "network/authority.h"
 #include "find.h"
 #endif
@@ -615,6 +616,10 @@ void WakeSoWater(SO* pso, WATER* pwater, float dt, glm::vec3* pvCurrent, glm::ve
 
         if (ppuffer->pambWake == nullptr)
         {
+#ifdef CANE_MULTIPLAYER
+            // pambWake is empty again when the sound engine has played the sound to its end: no draw of the world's
+            const cane::coop::PictureDraws sounds;
+#endif
             const int soundIndex = NRandInRange(0, 3);
             StartSound((SFXID)asfxidWade[soundIndex], &ppuffer->pambWake, ppuffer, nullptr, 10.0f, 1.0f, wakeVolume, 0.0f, 0.0f, nullptr, nullptr);
         }

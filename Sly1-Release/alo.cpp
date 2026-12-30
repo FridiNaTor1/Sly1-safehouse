@@ -1,4 +1,5 @@
 #ifdef CANE_MULTIPLAYER
+#include "network/picture_poses.h"
 #include "network/custom_map_rest.h"
 #include "network/players.h"
 #include "network/engine.h"
@@ -1766,7 +1767,12 @@ void UpdateAloConstraints(ALO* palo)
 		return;
 
 	if ((palox->grfalox & 0x10) != 0 && palox->ikj.fInvalid != 0)
+	{
+#ifdef CANE_MULTIPLAYER
+		cane::coop::pictureSolves(palox->ikj.paloIkh);
+#endif
 		SolveAloIK(palox->ikj.paloIkh);
+	}
 }
 
 int FAbsorbAloWkr(ALO* palo, WKR* pwkr)
