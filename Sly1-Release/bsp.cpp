@@ -665,7 +665,7 @@ int ClsgMergeAlsg(int clsg, LSG* alsg)
         endpoints.push_back({ alsg[i].au[1], 1, alsg[i].apos[1], alsg[i].anormal[1] });
     }
 
-    std::sort(endpoints.begin(), endpoints.end(), [](const LSG_ENDPOINT& a, const LSG_ENDPOINT& b) {
+    std::stable_sort(endpoints.begin(), endpoints.end(), [](const LSG_ENDPOINT& a, const LSG_ENDPOINT& b) {
         const float du = a.u - b.u;
 
         // Match SgnCompareMaa: nearly coincident endpoints are treated as

@@ -4904,7 +4904,7 @@ void UpdateJtEffect(JT* pjt)
     }
 #endif
 
-    std::sort(workers.begin(), workers.end(), [](const WKR& lhs, const WKR& rhs)
+    std::stable_sort(workers.begin(), workers.end(), [](const WKR& lhs, const WKR& rhs)
     {
         return lhs.gSort < rhs.gSort;
     });
@@ -5486,7 +5486,7 @@ void FindBestJtJumpTarget(JT* pjt, std::vector<LO*>& jumpObjects, JTJUMPTARGET* 
         targets.push_back(target);
     }
 
-    std::sort(targets.begin(), targets.end(), [pjt](const JTJUMPTARGET& a, const JTJUMPTARGET& b)
+    std::stable_sort(targets.begin(), targets.end(), [pjt](const JTJUMPTARGET& a, const JTJUMPTARGET& b)
     {
         glm::vec3 dposA = a.pos - pjt->xf.posWorld;
         glm::vec3 dposB = b.pos - pjt->xf.posWorld;
