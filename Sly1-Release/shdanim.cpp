@@ -55,7 +55,7 @@ std::shared_ptr<SAA> PsaaLoadFromBrx(CBinaryInputStream *pbis)
         rawPsaa->saak = saakType;
         rawPsaa->pvtsaa = PvtsaaFromSaak(saakType);
         SAAF saaf{};
-        saaf.oid = pbis->S16Read();
+        saaf.oid = pbis->OidRead();
         saaf.fInstanced = pbis->U16Read();
         rawPsaa->pvtscroller->pfnLoadScrollerFromBrx((SCROLLER*)rawPsaa, pbis);
         rawPsaa->pvtsaa->pfnInitSaa(rawPsaa, &saaf);

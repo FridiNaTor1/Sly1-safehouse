@@ -25,6 +25,7 @@
 #include <vector>
 
 #ifdef CANE_MULTIPLAYER
+#include "network/disc_numbers.h"
 #include "network/engine.h"
 #endif
 
@@ -900,6 +901,14 @@ void QueueCutsceneFileName(const char* fileName)
         {
             if (info.videoFileName == filename)
             {
+#ifdef CANE_MULTIPLAYER
+                // The discs number their files differently; a film is the same one for everybody.
+                if (const CUTSCENEINFO* film = PcutsceneinfoFromId(cane::disc::filmOfFile(info.cutsceneId)))
+                {
+                    QueueCutscene(film->identityId);
+                    return;
+                }
+#endif
                 QueueCutscene(info.identityId);
                 return;
             }
@@ -940,7 +949,8 @@ void ClearPendingCutscenes()
 
 void MovieFiles(const CUTSCENEINFO& info, std::filesystem::path* pvideo, std::filesystem::path* paudio)
 {
-    const CutscenePaths paths = FindCutscenePaths(info.videoFileName, info.audioFileName,
+    const CUTSCENEINFO& file = g_cutsceneTable[cane::disc::film(info.cutsceneId).file];
+    const CutscenePaths paths = FindCutscenePaths(file.videoFileName, file.audioFileName,
         info.identityId == STARTUP_SPLASH_QUEUE_ID);
     *pvideo = ModPath(paths.video);
     *paudio = paths.audio;

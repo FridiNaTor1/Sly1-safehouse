@@ -1766,7 +1766,7 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
 			ApplyAnisotropicFilteringSettings(1);
 			ApplyTextureFilteringSettings(1);
 			ApplyOutputGammaSettings(1.0f);
-			g_targetFrameRate = FPalVideoStandard() ? 50 : 60;
+			g_targetFrameRate = ContentFrameRate();
 			g_internalResolutionHeight = 0;
 			g_resolutionScalePercent = 100;
 			g_drawDistanceMultiplier = 1.0f;

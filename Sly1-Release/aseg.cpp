@@ -39,14 +39,14 @@ int GetAsegSize()
 
 void LoadAsegFromBrx(ASEG* paseg, CBinaryInputStream* pbis)
 {
-    paseg->oidRoot = (OID)pbis->S16Read();
+    paseg->oidRoot = pbis->OidRead();
     paseg->tMax = pbis->S16Read() * 0.016666668f;
     paseg->coidSearchRoot = pbis->U16Read();
 
     paseg->aoidSearchRoot.resize(paseg->coidSearchRoot);
 
     for (int i = 0; i < paseg->coidSearchRoot; i++)
-        paseg->aoidSearchRoot[i] = (OID)pbis->S16Read();
+        paseg->aoidSearchRoot[i] = pbis->OidRead();
 
     paseg->cchn = pbis->S8Read();
     paseg->achn.resize(paseg->cchn);
@@ -57,7 +57,7 @@ void LoadAsegFromBrx(ASEG* paseg, CBinaryInputStream* pbis)
     {
         CHN& chn = paseg->achn[i];
 
-        chn.oid = (OID)pbis->S16Read();
+        chn.oid = pbis->OidRead();
         byte flags = pbis->S8Read();
 
         if ((flags & 1) != 0)
@@ -158,7 +158,7 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
             case EATYP_SoundEffect:
             {
                 const SFXID sfxid = static_cast<SFXID>(pbis->S16Read());
-                const OID oid = static_cast<OID>(pbis->S16Read());
+                const OID oid = pbis->OidRead();
                 const s32 sFull = pbis->S32Read();
                 const s32 sStop = pbis->S32Read();
                 const float gVolume = pbis->F32Read();
@@ -236,35 +236,35 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
             case EATYP_CutObjectRot:
             case EATYP_Waypoint:
             case EATYP_StartScript:
-            ea.object.oid = static_cast<OID>(pbis->S16Read());
+            ea.object.oid = pbis->OidRead();
             break;
 
             case EATYP_Label:
-            ea.label.oidLabel = static_cast<OID>(pbis->S16Read());
+            ea.label.oidLabel = pbis->OidRead();
             break;
 
             case EATYP_ShowObject:
             case EATYP_HideObject:
-            ea.showhide.oid = static_cast<OID>(pbis->S16Read());
+            ea.showhide.oid = pbis->OidRead();
             ea.showhide.dt = pbis->F32Read();
             break;
 
             case EATYP_SetObjectInteract:
-            ea.setinteract.oid = static_cast<OID>(pbis->S16Read());
+            ea.setinteract.oid = pbis->OidRead();
             ea.setinteract.ctForce = pbis->S8Read();
             ea.setinteract.ctTorque = pbis->S8Read();
             break;
 
             case EATYP_EnableObjectPuppet:
             case EATYP_DisableObjectPuppet:
-            ea.puppet.oid = static_cast<OID>(pbis->S16Read());
+            ea.puppet.oid = pbis->OidRead();
             ea.puppet.fSnap = pbis->U8Read();
             break;
 
             case EATYP_EnableObjectPosErrorFunc:
             case EATYP_EnableObjectRotErrorFunc:
             ea.errorfunc.peaef = std::make_shared<EAEF>();
-            ea.errorfunc.peaef->oid = static_cast<OID>(pbis->S16Read());
+            ea.errorfunc.peaef->oid = pbis->OidRead();
             ea.errorfunc.peaef->sFull = pbis->F32Read();
             ea.errorfunc.peaef->sStop = pbis->F32Read();
             break;
@@ -276,7 +276,7 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
 
                 ea.wipe.ptrans = std::make_shared<TRANS>();
                 ea.wipe.ptrans->fSet = 1;
-                ea.wipe.ptrans->oidWarp = static_cast<OID>(pbis->S16Read());
+                ea.wipe.ptrans->oidWarp = pbis->OidRead();
                 ea.wipe.ptrans->oidWarpContext = OID_Nil;
                 ea.wipe.ptrans->grftrans = static_cast<GRFTRANS>(0);
 
@@ -296,8 +296,8 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
 
             case EATYP_StartAnimation:
             ea.animation.peaa = std::make_shared<EAA>();
-            ea.animation.peaa->oidAseg = static_cast<OID>(pbis->S16Read());
-            ea.animation.peaa->oidRoot = static_cast<OID>(pbis->S16Read());
+            ea.animation.peaa->oidAseg = pbis->OidRead();
+            ea.animation.peaa->oidRoot = pbis->OidRead();
             ea.animation.peaa->tLocal = pbis->F32Read();
             ea.animation.peaa->svtLocal = pbis->F32Read();
 
@@ -309,18 +309,18 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
             break;
 
             case EATYP_SendUserMessage:
-            ea.sendusermessage.oid = static_cast<OID>(pbis->S16Read());
-            ea.sendusermessage.oidLabel = static_cast<OID>(pbis->S16Read());
+            ea.sendusermessage.oid = pbis->OidRead();
+            ea.sendusermessage.oidLabel = pbis->OidRead();
             break;
 
             case EATYP_PoseCombo:
-            ea.posecombo.oidTarget = static_cast<OID>(pbis->S16Read());
-            ea.posecombo.oidCombo = static_cast<OID>(pbis->S16Read());
+            ea.posecombo.oidTarget = pbis->OidRead();
+            ea.posecombo.oidCombo = pbis->OidRead();
             break;
 
             case EATYP_RetractSm:
-            ea.retractsm.oidSm = static_cast<OID>(pbis->S16Read());
-            ea.retractsm.oidRoot = static_cast<OID>(pbis->S16Read());
+            ea.retractsm.oidSm = pbis->OidRead();
+            ea.retractsm.oidRoot = pbis->OidRead();
             break;
 
             case EATYP_Splice:
@@ -333,9 +333,9 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
             break;
 
             case EATYP_SetSmGoal:
-            ea.setsm.oidSm = pbis->S16Read();
-            ea.setsm.oidRoot = pbis->S16Read();
-            ea.setsm.oidState = pbis->S16Read();
+            ea.setsm.oidSm = pbis->OidRead();
+            ea.setsm.oidRoot = pbis->OidRead();
+            ea.setsm.oidState = pbis->OidRead();
             break;
 
             case EATYP_PlaceCredits:
@@ -346,9 +346,9 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
 
             case EATYP_Explode:
             ea.explode.peaex = std::make_shared<EAEX>();
-            ea.explode.peaex->oidExpl = static_cast<OID>(pbis->S16Read());
-            ea.explode.peaex->oidRef = static_cast<OID>(pbis->S16Read());
-            ea.explode.peaex->oidTouch = static_cast<OID>(pbis->S16Read());
+            ea.explode.peaex->oidExpl = pbis->OidRead();
+            ea.explode.peaex->oidRef = pbis->OidRead();
+            ea.explode.peaex->oidTouch = pbis->OidRead();
             ea.explode.peaex->gScale = pbis->F32Read();
             break;
 

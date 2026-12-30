@@ -64,7 +64,7 @@ void SetRchmGrftak(RCHM* prchm, GRFTAK grftak)
 void LoadRchmFromBrx(RCHM *prchm, CBinaryInputStream *pbis)
 {
     for (int i = 0; i < 24; i++)
-        prchm->ablrch[i].oidAseg = (OID)pbis->S16Read();
+        prchm->ablrch[i].oidAseg = pbis->OidRead();
 
     prchm->cposGrid = pbis->S16Read();
 

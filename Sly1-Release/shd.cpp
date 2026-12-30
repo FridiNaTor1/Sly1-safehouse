@@ -153,7 +153,7 @@ void LoadFontsFromBrx(CBinaryInputStream* pbis)
 
 void LoadTexFromBrx(TEX* ptex, CBinaryInputStream* pbis)
 {
-    ptex->oid    = (OID)pbis->S16Read();
+    ptex->oid    = pbis->OidRead();
     ptex->grftex = pbis->S16Read();
     ptex->cibmp = pbis->U16Read();
     ptex->ambientImageIndex.resize(ptex->cibmp);
@@ -246,13 +246,13 @@ void LoadShadersFromBrx(CBinaryInputStream* pbis)
         shd.shdk = (SHDK)pbis->U8Read();
 
         shd.grfshd = pbis->U8Read();
-        shd.oid = (OID)pbis->S16Read();
+        shd.oid = pbis->OidRead();
 
         shd.rgba = pbis->ReadVector4();
         shd.rgbaVolume = pbis->ReadVector4();
 
         shd.grfzon = pbis->U32Read();
-        shd.oidAltSat = (OID)pbis->U16Read();
+        shd.oidAltSat = pbis->OidRead();
         shd.rp = (RP)pbis->U8Read();
         shd.ctex = pbis->U8Read();
 

@@ -3575,7 +3575,7 @@ void LoadAloFromBrx(ALO* palo, CBinaryInputStream* pbis)
 
 	for (int i = 0; i < palo->cposec; i++)
 	{
-		palo->aposec[i].oid = (OID)pbis->S16Read();
+		palo->aposec[i].oid = pbis->OidRead();
 		palo->aposec[i].agPoses.resize(palo->globset.cpose);
 
 		for (int a = 0; a < palo->globset.cpose; a++)
@@ -3610,7 +3610,7 @@ void LoadAloAloxFromBrx(ALO* palo, CBinaryInputStream* pbis)
 	}
 
 	if ((grfalox & 0x0c) != 0) {
-		OID oidSchRot = static_cast<OID>(pbis->S16Read());
+		OID oidSchRot = pbis->OidRead();
 
 		if (oidSchRot != OID_Nil) {
 			alox->scj.paloSchRot = static_cast<ALO*>(PloFindSwObject(palo->psw, 3, oidSchRot, palo));
@@ -3618,11 +3618,11 @@ void LoadAloAloxFromBrx(ALO* palo, CBinaryInputStream* pbis)
 	}
 
 	if ((grfalox & 0x10) != 0) {
-		alox->ikj.oidIkh = static_cast<OID>(pbis->S16Read());
+		alox->ikj.oidIkh = pbis->OidRead();
 	}
 
 	if ((grfalox & 0x20) != 0) {
-		alox->ikh.oidElbow = static_cast<OID>(pbis->S16Read());
+		alox->ikh.oidElbow = pbis->OidRead();
 		alox->ikh.posIkh = pbis->ReadVector();
 		alox->ikh.posWrist = pbis->ReadVector();
 
@@ -3633,8 +3633,8 @@ void LoadAloAloxFromBrx(ALO* palo, CBinaryInputStream* pbis)
 	}
 
 	if ((grfalox & 0x40) != 0) {
-		alox->joint.oidParent = static_cast<OID>(pbis->S16Read());
-		alox->joint.oidChild  = static_cast<OID>(pbis->S16Read());
+		alox->joint.oidParent = pbis->OidRead();
+		alox->joint.oidChild  = pbis->OidRead();
 	}
 
 	if ((grfalox & 0x80) != 0) {

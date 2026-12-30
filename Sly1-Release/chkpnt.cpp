@@ -13,6 +13,7 @@
 #include "network/progress_engine.h"
 #include "network/authority.h"
 #include "network/lifecycle.h"
+#include "network/disc_numbers.h"
 #endif
 
 CHKPNT* NewChkpnt()
@@ -423,6 +424,11 @@ void RestoreChkmgrFromCheckpoint(CHKMGR* pchkmgr)
 
 int IchkAllocChkmgr(CHKMGR* pchkmgr)
 {
+#ifdef CANE_MULTIPLAYER
+    // An object that only this player's disc has takes no number away from the others.
+    if (const int ichk = cane::disc::ownCheckpointBit(); ichk != 0)
+        return ichk;
+#endif
     if (pchkmgr->cbitChk < 0 || pchkmgr->cbitChk >= 4095)
         throw std::runtime_error("Level checkpoint inventory exceeds 4096 bits");
 	pchkmgr->cbitChk++;

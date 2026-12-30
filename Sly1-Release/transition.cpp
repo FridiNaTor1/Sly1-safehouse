@@ -1,5 +1,6 @@
 #ifdef CANE_MULTIPLAYER
 #include "network/players.h"
+#include "network/disc_numbers.h"
 #include "network/engine.h"
 #endif
 #include "transition.h"
@@ -332,6 +333,9 @@ void CTransition::Execute(std::string& file)
             else
             {
                 std::vector<std::uint8_t> languagePayload;
+#ifdef CANE_MULTIPLAYER
+                std::uint32_t payloadLanguage = 0;
+#endif
                 if (brxVersion == 18 || brxVersion == 19)
                 {
                     constexpr std::uint32_t kChunkedPalMagic = 0x4B484350u; // "PCHK"
@@ -415,6 +419,9 @@ void CTransition::Execute(std::string& file)
                         const std::uint32_t selectedLanguage = preferredLanguage < 5 &&
                             (languageMask & (1u << preferredLanguage)) != 0
                                 ? preferredLanguage : defaultLanguage;
+#ifdef CANE_MULTIPLAYER
+                        payloadLanguage = selectedLanguage;
+#endif
                         const auto selected = std::find_if(languages.begin(), languages.end(),
                             [selectedLanguage](const LanguageEntry& entry)
                             {
@@ -574,7 +581,15 @@ void CTransition::Execute(std::string& file)
                 g_psw = static_cast<SW*>(PloNew(CID_SW, nullptr, nullptr, OID__WORLD, OID_Nil));
 
                 if (g_psw != nullptr)
+                {
+#ifdef CANE_MULTIPLAYER
+                    cane::disc::beginLevel(fileNew, payloadLanguage);
+#endif
                     g_psw->pvtlo->pfnLoadLoFromBrx(g_psw, &bis);
+#ifdef CANE_MULTIPLAYER
+                    cane::disc::levelLoaded();
+#endif
+                }
                 else
                     fLoadSucceeded = false;
 

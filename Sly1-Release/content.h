@@ -51,6 +51,9 @@ bool FPalContent();
 // True only for the European PAL package. Unlike FPalContent(), this excludes
 // NTSC-J, which shares PAL gameplay code but uses a 60 Hz video standard.
 bool FPalVideoStandard();
+// The frame rate limit of a first start: 50 for the European disc, as its television standard, 60 otherwise. In
+// ThiefRush always 60: the others in the session have it too, and the game's speed does not depend on it.
+int ContentFrameRate();
 bool FJapaneseContent();
 bool FKoreanContent();
 bool FLocalizedContent();

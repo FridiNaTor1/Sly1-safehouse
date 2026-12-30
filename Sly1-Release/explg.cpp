@@ -19,8 +19,8 @@ void LoadExplgFromBrx(EXPLG* pexplg, CBinaryInputStream* pbis)
     for (int ilo = 0; ilo < clo; ++ilo)
     {
         const CID cid = static_cast<CID>(pbis->S16Read());
-        const OID oid = static_cast<OID>(pbis->S16Read());
-        const OID oidContext = static_cast<OID>(pbis->S16Read());
+        const OID oid = pbis->OidRead();
+        const OID oidContext = pbis->OidRead();
 
         LO* plo = PloNew(cid, pexplg->psw, pexplg->paloParent, oid, oidContext);
         plo->pvtlo->pfnLoadLoFromBrx(plo, pbis);

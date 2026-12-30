@@ -44,7 +44,7 @@ void LoadProxyFromBrx(PROXY* pproxy, CBinaryInputStream* pbis)
 		}
 		else
 		{
-			OID oid = (OID)pbis->S16Read();
+			OID oid = pbis->OidRead();
 			int16_t isplice = pbis->S16Read();
 
 			object = PloNew(cid, pproxy->psw, nullptr, oid, isplice);
@@ -81,7 +81,7 @@ void LoadProxyFromBrx(PROXY* pproxy, CBinaryInputStream* pbis)
 
 	for (int i = 0; i < numObjs; i++)
 	{
-		OID oidFind = (OID)pbis->S16Read();
+		OID oidFind = pbis->OidRead();
 
 		ALO* pvObject = nullptr;
 

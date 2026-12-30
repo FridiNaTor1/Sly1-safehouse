@@ -12,7 +12,7 @@ void LoadEyesFromBrx(EYES* peyes, CBinaryInputStream* pbis)
     peyes->dtOpenMin = pbis->F32Read();
     peyes->dtOpenMax = pbis->F32Read();
     peyes->uDoubleBlink = pbis->F32Read();
-    peyes->oidOther = (OID)pbis->S16Read();
+    peyes->oidOther = pbis->OidRead();
 
     pbis->U16Read();
     pbis->U32Read();

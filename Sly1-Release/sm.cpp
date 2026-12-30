@@ -24,8 +24,8 @@ void LoadSmFromBrx(SM* psm, CBinaryInputStream* pbis)
 
 	for (SMS& sms : psm->asms)
 	{
-		sms.oid = static_cast<OID>(pbis->S16Read());
-		sms.oidNext = static_cast<OID>(pbis->S16Read());
+		sms.oid = pbis->OidRead();
+		sms.oidNext = pbis->OidRead();
 	}
 
 	for (SMS& sms : psm->asms)
@@ -42,8 +42,8 @@ void LoadSmFromBrx(SM* psm, CBinaryInputStream* pbis)
 	{
 		smt.fAseg = static_cast<int>(pbis->S8Read());
 
-		const OID oidFrom = static_cast<OID>(pbis->S16Read());
-		const OID oidTo = static_cast<OID>(pbis->S16Read());
+		const OID oidFrom = pbis->OidRead();
+		const OID oidTo = pbis->OidRead();
 
 		smt.ismsFrom = IsmsFindSmRequired(psm, oidFrom);
 		smt.ismsTo = IsmsFindSmRequired(psm, oidTo);
@@ -64,8 +64,8 @@ void LoadSmFromBrx(SM* psm, CBinaryInputStream* pbis)
 		}
 
 		const CID cid = static_cast<CID>(pbis->S16Read());
-		const OID oid = static_cast<OID>(pbis->S16Read());
-		const OID oidContext = static_cast<OID>(pbis->S16Read());
+		const OID oid = pbis->OidRead();
+		const OID oidContext = pbis->OidRead();
 
 		LO* plo = PloNew(cid, psm->psw, psm->paloParent, oid, oidContext);
 		smt.paseg = static_cast<ASEG*>(plo);
