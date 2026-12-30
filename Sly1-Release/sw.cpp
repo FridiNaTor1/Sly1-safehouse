@@ -5,6 +5,7 @@
 #ifdef CANE_MULTIPLAYER
 #include "network/players.h"
 #include "network/engine.h"
+#include "network/custom_map_rest.h"
 #endif
 #include "sound.h"
 #include "debug.h"
@@ -152,6 +153,7 @@ void InitSw(SW* psw)
 	InitDl(&psw->dlMRDRealClock, offsetof(ALO, dleMRD));
 	InitDl(&psw->dlBusy, offsetof(ALO, dleBusy));
 	InitDl(&psw->dlBusySo, offsetof(SO, dleBusySo));
+	InitDl(&psw->dlRestSo, offsetof(SO, dleBusySo));
 	InitDl(&psw->dlRoot, offsetof(SO, dleRoot));
 	InitDl(&psw->dlAsega, offsetof(ASEGA, dleSw));
 	InitDl(&psw->dlAsegaRealClock, offsetof(ASEGA, dleSw));
@@ -478,6 +480,29 @@ LO* PloGetSwProxySource(SW* psw, int ipsl)
 	return psl->aploClone[psl->cploCloneFree -= 1];
 }
 
+#ifdef CANE_MULTIPLAYER
+// The fixed walls of a converted map, which are in no busy list: each hull by its own bounds.
+static void IntersectSwCustomMapHulls(SO* psoIntersect, const glm::vec3& posMin, const glm::vec3& posMax, PFNFILTER pfnFilter, void* pvContext, std::vector<SO*>& apso)
+{
+	if (!cane::coop::customMapHasHulls())
+		return;
+
+	static thread_local std::vector<SO*> apsoHull;
+	cane::coop::customMapHullsNear(posMin, posMax, apsoHull);
+
+	for (SO* pso : apsoHull)
+	{
+		SO* psoRoot = static_cast<SO*>(pso->paloRoot);
+
+		if (psoIntersect != nullptr && (psoIntersect->pvtso->pfnFIgnoreSoIntersection(psoIntersect, psoRoot) || psoRoot->pvtso->pfnFIgnoreSoIntersection(psoRoot, psoIntersect)))
+			continue;
+
+		if (pfnFilter != nullptr ? pfnFilter(pvContext, pso) != 0 : !pso->fNoXpsSelf)
+			apso.push_back(pso);
+	}
+}
+#endif
+
 void IntersectSwBoundingBox(SW* psw, SO* psoIntersect, const glm::vec3* ppos1, const glm::vec3* ppos2, PFNFILTER pfnFilter, void* pvContext, std::vector<SO*>& apso)
 {
 	apso.clear();
@@ -494,7 +519,8 @@ void IntersectSwBoundingBox(SW* psw, SO* psoIntersect, const glm::vec3* ppos1, c
 	const glm::vec3 posMin = glm::min(*ppos1, *ppos2);
 	const glm::vec3 posMax = glm::max(*ppos1, *ppos2);
 
-	for (SO* psoRoot = static_cast<SO*>(psw->dlBusySo.ploFirst); psoRoot != nullptr; psoRoot = psoRoot->dleBusySo.psoNext)
+	for (DL* pdl : {&psw->dlBusySo, &psw->dlRestSo})
+	for (SO* psoRoot = static_cast<SO*>(pdl->ploFirst); psoRoot != nullptr; psoRoot = psoRoot->dleBusySo.psoNext)
 	{
 		if (psoRoot == psoIntersect)
 			continue;
@@ -535,7 +561,11 @@ void IntersectSwBoundingBox(SW* psw, SO* psoIntersect, const glm::vec3* ppos1, c
 			}
 		}
 	}
+#ifdef CANE_MULTIPLAYER
+	IntersectSwCustomMapHulls(psoIntersect, posMin, posMax, pfnFilter, pvContext, apso);
+#endif
 }
+
 void IntersectSwBoundingSphere(SW* psw, SO* psoIntersect, const glm::vec3* pposCenter, float sRadius, PFNFILTER pfnFilter, void* pvContext, std::vector<SO*>& apso)
 {
 	apso.clear();
@@ -549,7 +579,8 @@ void IntersectSwBoundingSphere(SW* psw, SO* psoIntersect, const glm::vec3* pposC
 			return;
 	}
 
-	for (SO* psoRoot = static_cast<SO*>(psw->dlBusySo.ploFirst); psoRoot != nullptr; psoRoot = psoRoot->dleBusySo.psoNext)
+	for (DL* pdl : {&psw->dlBusySo, &psw->dlRestSo})
+	for (SO* psoRoot = static_cast<SO*>(pdl->ploFirst); psoRoot != nullptr; psoRoot = psoRoot->dleBusySo.psoNext)
 	{
 		if (psoRoot == psoIntersect)
 			continue;
@@ -587,7 +618,11 @@ void IntersectSwBoundingSphere(SW* psw, SO* psoIntersect, const glm::vec3* pposC
 			}
 		}
 	}
+#ifdef CANE_MULTIPLAYER
+	IntersectSwCustomMapHulls(psoIntersect, *pposCenter - glm::vec3(sRadius), *pposCenter + glm::vec3(sRadius), pfnFilter, pvContext, apso);
+#endif
 }
+
 void RemoveOxa(OXA* poxa, OXA** ppoxaFirst)
 {
 	OXA* poxaPrev = poxa->poxaPrev;

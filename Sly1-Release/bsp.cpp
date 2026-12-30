@@ -158,7 +158,7 @@ PRUNE PruneBsp(BSP* pbsp, glm::vec3* ppos, float sRadius, BSP** ppbspNext)
 int ClsgClipEdgeToBsp(BSP* pbspRoot, glm::vec3* ppos1, glm::vec3* ppos2, int* mpibspn, int clsgMax, LSG* alsg)
 {
     CEB ceb;
-    CEB aceb[32] = {};
+    CEB aceb[32];   // (not cleared, that took longer than the clipping: every entry is written before it is read)
 
     ceb.g = 0.0f;
     ceb.pbsp = pbspRoot;

@@ -132,6 +132,10 @@ void RefreezeSwObjects(SW* psw)
         if (freezeRoot->paloFreezeRoot != freezeRoot)
             continue;
 
+        // (a resting root of a converted map is busy for the drawing, but in SW::dlRestSo)
+        if (freezeRoot->customMapResting)
+            continue;
+
         ALO* first = freezeRoot->dlFreeze.paloFirst;
         bool shouldBeBusy = false;
         for (ALO* palo = first; palo != nullptr; palo = palo->dleFreeze.paloNext)

@@ -1,4 +1,5 @@
 #ifdef CANE_MULTIPLAYER
+#include "network/custom_map_rest.h"
 #include "network/players.h"
 #include "network/engine.h"
 #include "network/authority.h"
@@ -218,6 +219,10 @@ void OnAloAdd(ALO* palo)
 
 void OnAloRemove(ALO* palo)
 {
+#ifdef CANE_MULTIPLAYER
+	if (palo->customMapResting)
+		cane::coop::wakeCustomMapRoot(palo);
+#endif
 	OnLoRemove(palo);
 	
 	SW* psw = palo->psw;
@@ -566,7 +571,13 @@ int FIsAloStatic(ALO* palo)
 void ResolveAlo(ALO* palo)
 {
 	if (palo->paloRoot != nullptr)
+	{
 		palo->paloRoot->cframeStatic = 0;
+#ifdef CANE_MULTIPLAYER
+		if (palo->paloRoot->customMapResting)
+			cane::coop::wakeCustomMapRoot(palo->paloRoot);
+#endif
+	}
 }
 
 void InvalidateAloLighting(ALO* palo)

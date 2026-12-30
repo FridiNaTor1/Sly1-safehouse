@@ -4,6 +4,7 @@
 #include <vector>
 #ifdef CANE_MULTIPLAYER
 #include "network/authority.h"
+#include "network/custom_map_rest.h"
 #include "network/custom_map_runtime.h"
 #include "network/owner_locks.h"
 #include <algorithm>
@@ -567,7 +568,13 @@ void InvalidateSwXpForObject(SW* psw, SO* pso, GRFPVA grfpvaInvalid)
     SO* root = (SO*)pso->paloRoot;
 
     if (root != nullptr)
+    {
         root->grfpvaXpValid &= ~grfpvaInvalid;
+#ifdef CANE_MULTIPLAYER
+        if (root->customMapResting)
+            cane::coop::wakeCustomMapRoot(root);
+#endif
+    }
 }
 
 OX* PoxFromSoSo(SO* pso, SO* psoOther)

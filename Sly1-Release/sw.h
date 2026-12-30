@@ -101,6 +101,8 @@ class SW : public LO
 	DL dlMRD;
 	DL dlBusy;
 	DL dlBusySo;
+	// Resting roots of a converted map (the same links as dlBusySo); empty in the game's own levels.
+	DL dlRestSo;
 	DL dlMRDRealClock;
 	// Used to store the first parent of a local object.
 	DL adlHash[512];
