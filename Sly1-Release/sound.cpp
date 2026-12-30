@@ -2,6 +2,9 @@
 #define NOMINMAX
 #endif
 
+#ifdef CANE_MULTIPLAYER
+#include "network/world_random.h"
+#endif
 #include "sound.h"
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/coop.h"
@@ -74,6 +77,9 @@
 #include "platform/async_batch.h"
 #include "platform/music_excitation.h"
 #include "network/spu_reverb_effect.h"
+// Where and when a sound of the surroundings plays is not the world's business
+#define GRandInRange(low, high) (cane::coop::PictureDraws(), GRandInRange(low, high))
+#define NRandInRange(low, high) (cane::coop::PictureDraws(), NRandInRange(low, high))
 #endif
 
 extern std::string file;

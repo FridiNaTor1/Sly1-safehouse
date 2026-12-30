@@ -1,4 +1,7 @@
 #pragma once
+#ifdef CANE_MULTIPLAYER
+#include "network/world_random.h"
+#endif
 #include "basic.h"
 #include "dl.h"
 #include "bis.h"
@@ -177,6 +180,10 @@ class LO : public BASIC
     // Set for every object a converted map made. 1: drawn as any other; -1: nothing to draw while nothing joined it;
     // -2: one of the map's prop batches draws it; 2 and above: drawn with the visibility unit of this number less 2.
     int customMapDraw = 0;
+#ifdef CANE_MULTIPLAYER
+    // (network/world_random.h) who it is, the same on every machine that made the level's objects in the same order
+    unsigned int worldNumber = cane::coop::worldNumber();
+#endif
 };
 
 extern std::vector<std::shared_ptr<LO>> allWorldObjs;
