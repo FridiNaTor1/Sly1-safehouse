@@ -30,6 +30,9 @@
 #include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <propvarutil.h>
+#ifdef CANE_MULTIPLAYER
+#include "silentvoice.h"
+#endif
 #pragma comment(lib, "Ole32.lib")
 #pragma comment(lib, "Uuid.lib")
 #pragma comment(lib, "Propsys.lib")
@@ -1560,7 +1563,41 @@ void ApplyCurrentEffectReverb()
 	}
 }
 
+#ifdef CANE_MULTIPLAYER
+static bool StartMusicEngine();
+// Every sound asks for the engine. Without a device a start costs time and fails again: try only now and then.
 bool EnsureMusicEngine()
+{
+	if (s_xaudio2)
+		return true;
+	static std::chrono::steady_clock::time_point next{};
+	const auto now = std::chrono::steady_clock::now();
+	if (now < next)
+		return false;
+	if (StartMusicEngine())
+		return true;
+#if !defined(_WIN32) && !defined(__SWITCH__) && !defined(CANE_VITA) && !defined(CANE_ANDROID)
+	// SDL's driver that plays to nobody in the right time: speech and films wait for their sound (Windows: silentvoice.h).
+	const char* const chosen = std::getenv("SDL_AUDIODRIVER");
+	const std::string before = chosen ? chosen : "";
+	setenv("SDL_AUDIODRIVER", "dummy", 1);
+	const bool silent = StartMusicEngine();
+	if (chosen) setenv("SDL_AUDIODRIVER", before.c_str(), 1);
+	else unsetenv("SDL_AUDIODRIVER");
+	if (silent)
+	{
+		std::printf("No sound device: the game goes on without sound\n");
+		return true;
+	}
+#endif
+	next = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	return false;
+}
+
+static bool StartMusicEngine()
+#else
+bool EnsureMusicEngine()
+#endif
 {
 	if (s_xaudio2)
 		return true;
@@ -5329,8 +5366,29 @@ static void BalanceFmvStereoPcm(VagStreamState& stream)
 	}
 }
 
+// Whether speech and films can have a voice: also without a sound device, then a silent one.
+static bool SpeechVoicesAvailable()
+{
+#if defined(CANE_MULTIPLAYER) && defined(_WIN32)
+	EnsureMusicEngine();
+	return true;
+#else
+	return EnsureMusicEngine();
+#endif
+}
+
 static bool CreateVagStreamVoice(VagStreamState& stream, uint64_t playBegin)
 {
+#if defined(CANE_MULTIPLAYER) && defined(_WIN32)
+	if (!EnsureMusicEngine() && !stream.pcm.empty() && stream.format.blockAlign != 0 && stream.format.samplesPerSec != 0)
+	{
+		const uint64_t total = stream.pcm.size() / stream.format.blockAlign;
+		stream.playBegin = static_cast<UINT32>((std::min)(playBegin, (std::min)(total - 1, static_cast<uint64_t>(UINT32_MAX))));
+		stream.voice = new SilentSourceVoice(stream.format.samplesPerSec, total - stream.playBegin);
+		stream.loaded = true;
+		return true;
+	}
+#endif
 	if (!EnsureMusicEngine() || stream.pcm.empty() || stream.format.blockAlign == 0)
 	{
 		return false;
@@ -5396,7 +5454,7 @@ static bool FinishPendingVagLoad()
 		loaded.offsetSeconds = s_vagLoad.offsetSeconds;
 		s_vagLoad.ready = false;
 	}
-	if (loaded.path.empty() || loaded.pcm.empty() || !EnsureMusicEngine())
+	if (loaded.path.empty() || loaded.pcm.empty() || !SpeechVoicesAvailable())
 	{
 		return true;
 	}
@@ -5557,7 +5615,7 @@ VagPreparationStatus PollVagPreparation(uint64_t generation, uint64_t instance)
 	const auto status = s_vagPreparation.poll(generation, instance);
 	// Voices and the audio device are finalized by their owner, never by the
 	// filesystem worker. Failure here must not acknowledge scene readiness.
-	if (status.ready && !EnsureMusicEngine())
+	if (status.ready && !SpeechVoicesAvailable())
 		return { true, false, true, status.files, status.bytes, status.seconds, "Cannot initialize dialogue audio" };
 	return { status.active, status.ready, status.failed, status.files, status.bytes, status.seconds, status.error };
 }
@@ -5583,7 +5641,7 @@ static void StartPreparedVag(VagPcmData prepared, const std::filesystem::path& p
 	if (!std::isfinite(position) || position < 0 || position > 7200)
 		throw std::runtime_error("Invalid dialogue audio position");
 	StopVag();
-	if (path.empty() || !ValidVagPcm(prepared) || !EnsureMusicEngine())
+	if (path.empty() || !ValidVagPcm(prepared) || !SpeechVoicesAvailable())
 		return;
 	const uint64_t first = static_cast<uint64_t>(position * prepared.format.samplesPerSec);
 	if (first >= prepared.pcm.size() / prepared.format.blockAlign)

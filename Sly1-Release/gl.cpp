@@ -185,6 +185,9 @@ void GL::InitGL(bool fVisible)
 		if (!cane::gles1::Wanted())
 #endif
 #endif
+#ifdef CANE_MULTIPLAYER
+		config.shownLater = g_fWindowShownLater && !fVisibleHint;
+#endif
 		window = cane::vkgame::OpenWindow(width, height, fVisibleHint, "Sly Cooper and the Thievius Raccoonus",
 			cane::vkgame::Choice(g_rendererChoice), config);
 	}
@@ -1750,6 +1753,9 @@ GuiStyle g_guiStyle = GuiStyle_PS2;
 #endif
 WindowMode g_windowMode = WindowMode_Windowed;
 bool g_fAutoIconify = false;
+#ifdef CANE_MULTIPLAYER
+bool g_fWindowShownLater = false;
+#endif
 float g_drawDistanceMultiplier = 1.0f;
 int g_frames = 3;
 float s_dxDisplay;
