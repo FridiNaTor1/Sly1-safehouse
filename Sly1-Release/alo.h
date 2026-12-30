@@ -679,6 +679,9 @@ void DeleteAlo(ALO* palo);
 
 extern std::vector <ALO*> allSWAloObjs;
 extern THROB s_mpthrobkthrob[6];
+#ifdef CANE_MULTIPLAYER
+extern float g_rCustomMapLight;
+#endif
 extern CLQ g_clqPosSpringDefault;
 extern CLQ g_clqPosDampingDefault;
 extern CLQ g_clqRotSpringDefault;

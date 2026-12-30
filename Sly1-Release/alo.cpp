@@ -4247,6 +4247,11 @@ void DupAloRo(ALO* palo, RO* proOrig, RO* proDup)
 	}
 }
 
+#ifdef CANE_MULTIPLAYER
+// (network/custom_map_runtime.h) A converted map's prop drawn at another place than its own: how much brighter that is.
+float g_rCustomMapLight = 1.0f;
+#endif
+
 void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 {
 #ifdef CANE_MULTIPLAYER
@@ -4385,6 +4390,10 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 
 		rpl.ro.uFog = glob.uFog;
 		rpl.ro.darken = ((glob.grfglob & 4U) == 0) ? g_psw->rDarken : 1.0f;
+#ifdef CANE_MULTIPLAYER
+		if (pro != nullptr && palo->customMapDraw && (glob.grfglob & 4U) == 0)
+			rpl.ro.darken *= g_rCustomMapLight;
+#endif
 		rpl.ro.fDynamic = glob.fDynamic;
 		rpl.ro.sRadius = glob.sRadius;
 		rpl.ro.posCenter = glm::vec4(posCenter, 1.0f);
