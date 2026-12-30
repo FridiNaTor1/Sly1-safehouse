@@ -1620,11 +1620,17 @@ void RenderJtAll(JT* pjt, CM* pcm, RO* pro)
 
     RO adjustedRo{};
 
-    if (pjt->uAlpha < 1.0f || pjt->uAlphaCelBorder < 1.0f)
+#ifdef CANE_MULTIPLAYER
+    const float uSeen = cane::coop::onlineTeammateAlpha(pjt, pcm);
+#else
+    constexpr float uSeen = 1.0f;
+#endif
+
+    if (pjt->uAlpha < 1.0f || pjt->uAlphaCelBorder < 1.0f || uSeen < 1.0f)
     {
         DupAloRo(pjt, pro, &adjustedRo);
-        adjustedRo.uAlphaCelBorder = pjt->uAlphaCelBorder;
-        adjustedRo.uAlpha *= pjt->uAlpha;
+        adjustedRo.uAlphaCelBorder = pjt->uAlphaCelBorder * uSeen;
+        adjustedRo.uAlpha *= pjt->uAlpha * uSeen;
         pro = &adjustedRo;
     }
 
@@ -1652,6 +1658,7 @@ void RenderJtAll(JT* pjt, CM* pcm, RO* pro)
     bool hideForPeek = pjt->jts == JTS_Peek && pjt->jtbs == JTBS_Peek_Peek;
 #ifdef CANE_MULTIPLAYER
     if (cane::coop::onlineEngineActive() && !cane::coop::onlineSpeedrunnerActive()) hideForPeek=cane::coop::hideOnlinePlayerBody(pjt);
+    hideForPeek |= uSeen < 0.02f;
 #endif
     bool worldMapBlocksRender = g_wmc.pwmCurrent != nullptr && static_cast<unsigned int>(g_wmc.pwmCurrent->wms + ~WMS_Appearing) <= 1;
 

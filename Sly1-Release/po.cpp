@@ -609,7 +609,11 @@ void DeletePo(PO* ppo)
 
 int g_ippoCur = -1;
 int g_cppo = 0;
+#if defined(CANE_MULTIPLAYER)
+PO* g_appo[128];
+#else
 PO* g_appo[16];
+#endif
 PZI s_pziDefault{};
 SMP s_smpZ = {1000.0, 10.0, 1.0};
 CLQ s_clqDtDamageToUSpring = { 0.0, 2.0, 0.0 };

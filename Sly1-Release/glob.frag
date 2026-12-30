@@ -10,7 +10,11 @@ layout(early_fragment_tests) in;
 #define FOG_PS2  1
 #define FOG_PS3  2
 
+#ifdef CANE_MULTIPLAYER
+#define MAX_OBJECT_SHADOWS 32   // (a party standing on one floor piece)
+#else
 #define MAX_OBJECT_SHADOWS 12
+#endif
 
 uniform sampler2D ambientMap;
 uniform sampler2D diffuseMap;
@@ -90,10 +94,11 @@ layout(location = 4)  in MATERIAL material; // locations 4-6, one per member
 layout(location = 7)  flat in vec4  vProjectedVolumeColor;
 layout(location = 8)  flat in vec2  vDarkenAlpha;
 layout(location = 9)  flat in ivec4 vDrawFlags;
-layout(location = 10) flat in uvec3 vShadowList;
+layout(location = 10) flat in uvec4 vShadowList;
 layout(location = 11) in float fogIntensity;
 #ifdef CANE_MULTIPLAYER
 layout(location = 12) flat in vec4 vOutfitColor;
+layout(location = 13) flat in uvec4 vShadowListMore;
 #endif
 
 layout(location = 0) out vec4 FragColor;
@@ -249,6 +254,10 @@ void DrawThreeWay()
 
 int ShadowListIndex(int i)
 {
+#ifdef CANE_MULTIPLAYER
+    if (i >= 16)
+        return int((vShadowListMore[(i >> 2) - 4] >> ((i & 3) * 8)) & 0xFFu);
+#endif
     return int((vShadowList[i >> 2] >> ((i & 3) * 8)) & 0xFFu);
 }
 

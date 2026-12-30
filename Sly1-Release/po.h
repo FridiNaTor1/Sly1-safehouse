@@ -96,7 +96,11 @@ void DeletePo(PO* ppo);
 
 extern int g_ippoCur;
 extern int g_cppo;
+#if defined(CANE_MULTIPLAYER)
+extern PO *g_appo[128];   // (every player's own, in each of the level's shapes)
+#else
 extern PO *g_appo[16];
+#endif
 extern PZI s_pziDefault;
 extern SMP s_smpZ;
 extern CLQ s_clqDtDamageToUSpring;

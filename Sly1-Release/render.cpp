@@ -242,11 +242,21 @@ void RenderSwGlobset(SW* psw, CM* pcm)
 		allSWAloObjs[i]->pvtalo->pfnRenderAloGlobset(allSWAloObjs[i], pcm, nullptr);
 }
 
+// A picture with many players holds more parts than one with a single Sly:
+// a list that is full grows before the next entry is written.
+template<class T>
+static void FitRpl(std::vector<T>& arpl, int crpl)
+{
+	if (static_cast<size_t>(crpl) >= arpl.size())
+		arpl.resize(std::max<size_t>(2048, arpl.size() * 2));
+}
+
 void SubmitRpl(RPL* prpl)
 { 
 	switch (prpl->rp)
 	{
 		case RP_DynamicTexture:
+		FitRpl(g_dynamicTexturePrpl, g_dynamicTextureCount);
 		g_dynamicTexturePrpl[g_dynamicTextureCount] = *prpl;
 		g_dynamicTexturePrpl[g_dynamicTextureCount].PFNDRAWRPL = DrawDysh;
 		g_dynamicTextureCount++;
@@ -255,12 +265,14 @@ void SubmitRpl(RPL* prpl)
 		case RP_Background:
 		if (prpl->fTransluscentSort == 1)
 		{
+			FitRpl(g_backGroundBlendPrpl, g_backGroundBlendCount);
 			g_backGroundBlendPrpl[g_backGroundBlendCount] = *prpl;
 			g_backGroundBlendPrpl[g_backGroundBlendCount].PFNDRAWRPL = DrawGlob;
 			g_backGroundBlendCount++;
 		}
 		else
 		{
+			FitRpl(g_backGroundPrpl, g_backGroundCount);
 			g_backGroundPrpl[g_backGroundCount] = *prpl;
 			g_backGroundPrpl[g_backGroundCount].PFNDRAWRPL = DrawGlob;
 			g_backGroundCount++;
@@ -268,6 +280,7 @@ void SubmitRpl(RPL* prpl)
 		break;
 
 		case RP_BlotContext:
+		FitRpl(g_blotContextPrpl, g_blotContextCount);
 		g_blotContextPrpl[g_blotContextCount] = *prpl;
 		// Blot-context entries are an ordered stream.  Ordinary ALO globs do
 		// not supply a callback here and use DrawGlob, while TV context entries
@@ -278,6 +291,7 @@ void SubmitRpl(RPL* prpl)
 		break;
 
 		case RP_Opaque:
+		FitRpl(g_opaquePrpl, g_opaqueCount);
 		g_opaquePrpl[g_opaqueCount] = *prpl;
 		g_opaquePrpl[g_opaqueCount].PFNDRAWRPL = DrawGlob;
 		g_opaqueCount++;
@@ -286,12 +300,14 @@ void SubmitRpl(RPL* prpl)
 		case RP_Cutout:
 		if (prpl->fTransluscentSort == 1)
 		{
+			FitRpl(g_cutOutPrpl, g_cutOutCount);
 			g_cutOutPrpl[g_cutOutCount] = *prpl;
 			g_cutOutPrpl[g_cutOutCount].PFNDRAWRPL = DrawGlob;
 			g_cutOutCount++;
 		}
 		else
 		{
+			FitRpl(g_cutOutBlendAddPrpl, g_cutOutBlendAddCount);
 			g_cutOutBlendAddPrpl[g_cutOutBlendAddCount] = *prpl;
 			g_cutOutBlendAddPrpl[g_cutOutBlendAddCount].PFNDRAWRPL = DrawGlob;
 			g_cutOutBlendAddCount++;
@@ -299,12 +315,14 @@ void SubmitRpl(RPL* prpl)
 		break;
 
 		case RP_ProjVolume:
+		FitRpl(g_projVolumePrpl, g_projVolumeCount);
 		g_projVolumePrpl[g_projVolumeCount] = *prpl;
 		g_projVolumePrpl[g_projVolumeCount].PFNDRAWRPL = DrawGlob;
 		g_projVolumeCount++;
 		break;
 
 		case RP_OpaqueAfterProjVolume:
+		FitRpl(g_opaqueAfterProjVolumePrpl, g_opaqueAfterProjVolumeCount);
 		g_opaqueAfterProjVolumePrpl[g_opaqueAfterProjVolumeCount] = *prpl;
 		g_opaqueAfterProjVolumePrpl[g_opaqueAfterProjVolumeCount].PFNDRAWRPL = DrawGlob;
 		g_opaqueAfterProjVolumeCount++;
@@ -313,12 +331,14 @@ void SubmitRpl(RPL* prpl)
 		case RP_CutoutAfterProjVolume:
 		if (prpl->fTransluscentSort == 1)
 		{
+			FitRpl(g_cutOutAfterProjVolumePrpl, g_cutOutAfterProjVolumeCount);
 			g_cutOutAfterProjVolumePrpl[g_cutOutAfterProjVolumeCount] = *prpl;
 			g_cutOutAfterProjVolumePrpl[g_cutOutAfterProjVolumeCount].PFNDRAWRPL = DrawGlob;
 			g_cutOutAfterProjVolumeCount++;
 		}
 		else
 		{
+			FitRpl(g_cutOutAfterProjVolumeAddPrpl, g_cutOutAfterProjVolumeAddCount);
 			g_cutOutAfterProjVolumeAddPrpl[g_cutOutAfterProjVolumeAddCount] = *prpl;
 			g_cutOutAfterProjVolumeAddPrpl[g_cutOutAfterProjVolumeAddCount].PFNDRAWRPL = DrawGlob;
 			g_cutOutAfterProjVolumeAddCount++;
@@ -326,18 +346,21 @@ void SubmitRpl(RPL* prpl)
 		break;
 
 		case RP_MurkClear:
+		FitRpl(g_murkClearPrpl, g_murkClearCount);
 		g_murkClearPrpl[g_murkClearCount] = *prpl;
 		g_murkClearPrpl[g_murkClearCount].PFNDRAWRPL = DrawGlob;
 		g_murkClearCount++;
 		break;
 
 		case RP_MurkOpaque:
+		FitRpl(g_murkOpaquePrpl, g_murkOpaqueCount);
 		g_murkOpaquePrpl[g_murkOpaqueCount] = *prpl;
 		g_murkOpaquePrpl[g_murkOpaqueCount].PFNDRAWRPL = DrawGlob;
 		g_murkOpaqueCount++;
 		break;
 
 		case RP_MurkFill:
+		FitRpl(g_murkFillPrpl, g_murkFillCount);
 		g_murkFillPrpl[g_murkFillCount] = *prpl;
 		g_murkFillPrpl[g_murkFillCount].PFNDRAWRPL = DrawGlob;
 		g_murkFillCount++;
@@ -346,12 +369,14 @@ void SubmitRpl(RPL* prpl)
 		case RP_Translucent:
 		if (prpl->fTransluscentSort == 1)
 		{
+			FitRpl(g_translucentPrpl, g_translucentCount);
 			g_translucentPrpl[g_translucentCount] = *prpl;
 			g_translucentPrpl[g_translucentCount].PFNDRAWRPL = DrawGlob;
 			g_translucentCount++;
 		}
 		else
 		{
+			FitRpl(g_translucentAddPrpl, g_translucentAddCount);
 			g_translucentAddPrpl[g_translucentAddCount] = *prpl;
 			g_translucentAddPrpl[g_translucentAddCount].PFNDRAWRPL = DrawGlob;
 			g_translucentAddCount++;
@@ -359,12 +384,14 @@ void SubmitRpl(RPL* prpl)
 		break;
 
 		case RP_Blip:
+		FitRpl(g_blipPrpl, g_blipCount);
 		g_blipPrpl[g_blipCount] = *prpl;
 		g_blipPrpl[g_blipCount].PFNDRAWRPL = DrawBlip;
 		g_blipCount++;
 		break;
 
 		case RP_Foreground:
+		FitRpl(g_foreGroundPrpl, g_foreGroundCount);
 		g_foreGroundPrpl[g_foreGroundCount] = *prpl;
 		if (g_foreGroundPrpl[g_foreGroundCount].PFNDRAWRPL == nullptr)
 			g_foreGroundPrpl[g_foreGroundCount].PFNDRAWRPL = DrawGlob;
@@ -372,12 +399,14 @@ void SubmitRpl(RPL* prpl)
 		break;
 
 		case RP_WorldMap:
+		FitRpl(g_worldMapPrpl, g_worldMapCount);
 		g_worldMapPrpl[g_worldMapCount] = *prpl;
 		g_worldMapPrpl[g_worldMapCount].PFNDRAWRPL = DrawGlob;
 		g_worldMapCount++;
 		break;
 
 		case RP_Max:
+		FitRpl(g_maxPrpl, g_maxCount);
 		g_maxPrpl[g_maxCount] = *prpl;
 		g_maxPrpl[g_maxCount].PFNDRAWRPL = DrawGlob;
 		g_maxCount++;
@@ -393,16 +422,19 @@ void SubmitRplCel(RPLCEL* prplcel)
 	switch (prplcel->rp)
 	{
 		case RP_CelBorder:
+		FitRpl(g_celBorderPrpl, g_celBorderCount);
 		g_celBorderPrpl[g_celBorderCount] = *prplcel;
 		g_celBorderCount++;
 		break;
 
 		case RP_CelBorderAfterProjVolume:
+		FitRpl(g_celBorderAfterProjVolumePrpl, g_celBorderAfterProjVolumeCount);
 		g_celBorderAfterProjVolumePrpl[g_celBorderAfterProjVolumeCount] = *prplcel;
 		g_celBorderAfterProjVolumeCount++;
 		break;
 
 		case RP_TranslucentCelBorder:
+		FitRpl(g_translucentCelBorderPrpl, g_translucentCelBorderCount);
 		g_translucentCelBorderPrpl[g_translucentCelBorderCount] = *prplcel;
 		g_translucentCelBorderCount++;
 		break;
@@ -499,7 +531,11 @@ int s_grfglobShadowCandidates = 0;
 glm::vec3 s_posShadowCandidates{};
 float s_sRadiusShadowCandidates = 0.0f;
 
+#ifdef CANE_MULTIPLAYER
+constexpr int MAX_OBJECT_SHADOWS = 32; // as glob.vert: a party standing on one floor piece
+#else
 constexpr int MAX_OBJECT_SHADOWS = 12;
+#endif
 
 // The vertex shader's FShadowValid and sphere tests over the active shadows,
 // in the same order. The shader still applies the per-vertex normal test of
