@@ -474,6 +474,27 @@ void ExtractAudio(const IsoReader& iso, const std::filesystem::path& dialogDirec
     }
 }
 
+// The speech that every level names in its language's voice (BrxWalker::SharedVoiceDescriptors): once per language.
+void ExtractSharedVoices(const IsoReader& iso, const std::filesystem::path& directory,
+    std::span<const AudioDescriptor> descriptors) {
+    static constexpr std::array<std::string_view, 14> names = {
+        "HubHint_1", "HubHint_2", "HubHint_3", "HubHint_4", "HubHint_5", "HubUnlocked", "PromptPrk18",
+        "JloAmbient_1", "JloAmbient_2", "JloAmbient_3", "JloAmbient_4", "JloAmbient_5", "JloAmbient_6", "JloAmbient_7"
+    };
+    std::filesystem::create_directories(directory);
+    for (std::size_t i = 0; i < std::min(names.size(), descriptors.size()); ++i) {
+        const auto& descriptor = descriptors[i];
+        const auto offset = static_cast<std::size_t>(descriptor.sector) * kSectorSize;
+        if (descriptor.size == 0 || offset > iso.size() || descriptor.size > iso.size() - offset)
+            throw std::runtime_error("Shared voice descriptor points outside the ISO");
+        const auto path = directory / (std::string(names[i]) + ".wav");
+        iso.Report("Extracting dialogue", path);
+        std::uint32_t sampleRate{};
+        const auto pcm = DecodeVag(iso.Read(offset, descriptor.size), sampleRate);
+        WriteWave(path, pcm, sampleRate);
+    }
+}
+
 void ExtractMusic(const IsoReader& iso, const std::filesystem::path& musicDirectory,
     std::span<const AudioDescriptor> descriptors) {
     for (const auto& descriptor : descriptors) {
@@ -786,6 +807,9 @@ void ExtractSlot(const IsoReader& iso, const IsoFile& elf, std::size_t table,
         ExtractAudio(iso, dialogDirectory, walker.AudioDescriptors());
         const auto commentaryDirectory = levelLanguageDirectory / "Commentary";
         ExtractAudio(iso, commentaryDirectory, walker.CommentaryDescriptors());
+        if (i == 2)   // (The Hideout; every level names the same ones)
+            ExtractSharedVoices(iso, worldsDirectory / "Sounds" / std::string(kLanguageNames[slot]),
+                walker.SharedVoiceDescriptors());
         ExtractMusic(iso, worldsDirectory / "Music", walker.MusicDescriptors());
         iso.Advance();
         if (!iso.HasCallback()) std::cout << '[' << kLanguageNames[slot] << ' ' << (i + 1) << '/' << kLevelCount
@@ -877,6 +901,9 @@ void ExtractRegionalSlot(const IsoReader& iso, std::size_t table,
         walker.WalkData({reinterpret_cast<const std::uint8_t*>(decoded.data()), decoded.size()});
         ExtractAudio(iso, levelDirectory / "Dialogs", walker.AudioDescriptors());
         ExtractAudio(iso, levelDirectory / "Commentary", walker.CommentaryDescriptors());
+        if (i == 2)   // (The Hideout; every level names the same ones)
+            ExtractSharedVoices(iso, worldsDirectory / "Sounds" / std::string(slotName),
+                walker.SharedVoiceDescriptors());
         ExtractMusic(iso, worldsDirectory / "Music", walker.MusicDescriptors());
         iso.Advance();
         if (!iso.HasCallback()) std::cout << '[' << slotName << ' ' << (i + 1) << '/' << kLevelCount

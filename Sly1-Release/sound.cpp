@@ -908,6 +908,16 @@ std::filesystem::path FindExtractedWav(const std::wstring& fileName)
             if (std::filesystem::is_regular_file(localizedCommentary, localizedError))
                 return localizedCommentary;
 
+            // The speech that belongs to no level of its own: Worlds/Sounds/<language>.
+            for (std::filesystem::path worlds = levelDirectory; worlds.has_relative_path(); worlds = worlds.parent_path())
+                if (worlds.filename() == L"Worlds")
+                {
+                    const std::filesystem::path sharedVoice = worlds / L"Sounds" / ContentAudioLanguageDirectory() / fileName;
+                    if (std::filesystem::is_regular_file(sharedVoice, localizedError))
+                        return sharedVoice;
+                    break;
+                }
+
             // PAL dialogue and commentary are language-specific. Never fall
             // through into another language, level, or extraction tree.
             return {};

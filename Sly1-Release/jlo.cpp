@@ -6,6 +6,7 @@
 #include "missile.h"
 #include "xform.h"
 #include "playertarget.h"
+#include "content.h"
 
 JLOVOL* NewJlovol()
 {
@@ -584,7 +585,7 @@ void StartJloAmbient(JLO* pjlo)
 		return;
 
 	// These are the six JLO VAG streams extracted from the original descriptor
-	// table at 0x002482D8.  The PC VAG loader resolves the filename recursively
+	// table at 0x002482D8 (which has a seventh, extracted from the later discs only).  The PC VAG loader resolves the filename recursively
 	// beneath Worlds/Sounds, including the "JLO Ambient" directory.
 	static const char* const s_jloAmbientFiles[] =
 	{
@@ -594,9 +595,10 @@ void StartJloAmbient(JLO* pjlo)
 		"JloAmbient_4.wav",
 		"JloAmbient_5.wav",
 		"JloAmbient_6.wav",
+		"JloAmbient_7.wav",
 	};
 
-	const int ambientIndex = NRandInRange(0, 5);
+	const int ambientIndex = NRandInRange(0, FLocalizedContent() ? 6 : 5);
 	PreloadVag(s_jloAmbientFiles[ambientIndex]);
 	pjlo->fStartAmbient = true;
 }

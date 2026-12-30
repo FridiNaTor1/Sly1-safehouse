@@ -35,6 +35,9 @@ public:
     [[nodiscard]] const std::vector<AudioDescriptor>& AudioDescriptors() const { return audioDescriptors_; }
     [[nodiscard]] const std::vector<AudioDescriptor>& CommentaryDescriptors() const { return commentaryDescriptors_; }
     [[nodiscard]] const std::vector<AudioDescriptor>& MusicDescriptors() const { return musicDescriptors_; }
+    // The fourteen speech files that the USA disc's executable names and the later discs' levels carry, in the voice of
+    // the level's language: the Hideout's world choice (5 hints, 1 unlocked), a new game's prompt, Carmelita's calls (7).
+    [[nodiscard]] const std::vector<AudioDescriptor>& SharedVoiceDescriptors() const { return sharedVoiceDescriptors_; }
 
 private:
     void Walk(CBinaryInputStream& stream);
@@ -69,6 +72,7 @@ private:
     std::vector<AudioDescriptor> audioDescriptors_;
     std::vector<AudioDescriptor> commentaryDescriptors_;
     std::vector<AudioDescriptor> musicDescriptors_;
+    std::vector<AudioDescriptor> sharedVoiceDescriptors_;
     bool captureEmitOrigin_{};
     bool emitOriginCaptured_{};
     std::int16_t emitOriginKind_{};

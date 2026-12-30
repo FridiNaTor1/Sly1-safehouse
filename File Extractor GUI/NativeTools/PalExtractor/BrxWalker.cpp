@@ -24,6 +24,7 @@ void BrxWalker::Walk(CBinaryInputStream& stream) {
     audioDescriptors_.clear();
     commentaryDescriptors_.clear();
     musicDescriptors_.clear();
+    sharedVoiceDescriptors_.clear();
     const auto begin=stream.GetOffset(); stream.S32Read(); stream.S32Read();
     Trace("CTransition::Execute header",begin,stream.GetOffset());
     LoadSwFromBrx(stream);
@@ -65,7 +66,11 @@ void BrxWalker::LoadSwFromBrx(CBinaryInputStream& stream) {
     }
     if (pal_) {
         const auto localizedAssetsBegin = stream.GetOffset();
-        for (int i = 0; i < 14; ++i) stream.ReadFixedString32();
+        for (int i = 0; i < 14; ++i) {
+            std::uint32_t words[8]{};
+            for (auto& word : words) word = stream.U32Read();
+            sharedVoiceDescriptors_.push_back({ words[0] ^ words[5], words[1] ^ words[7], words[2] ^ words[6] });
+        }
         Trace(region_ == BrxRegion::Japanese ? "Japanese fixed localization assets" :
             region_ == BrxRegion::Korean ? "Korean fixed localization assets" :
             "PAL fixed localization assets", localizedAssetsBegin, stream.GetOffset());

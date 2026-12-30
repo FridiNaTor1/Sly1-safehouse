@@ -18,6 +18,12 @@ constexpr const char* s_avagHubHint[GAMEWORLD_Max] =
 };
 
 constexpr const char* s_vagHubUnlocked = "VAG_027B_03544A.vag";
+
+// The USA disc's executable names these files; on the later discs each language has its own (Worlds/Sounds/<language>).
+constexpr const char* s_avagHubHintLocalized[GAMEWORLD_Max] =
+{
+	nullptr, "HubHint_1.vag", "HubHint_2.vag", "HubHint_3.vag", "HubHint_4.vag", "HubHint_5.vag",
+};
 }
 
 HUBSEL* NewHubSel()
@@ -333,13 +339,13 @@ void SetHubselSelection(HUBSEL* phubsel, GAMEWORLD gameworld, int fAccepted)
             if (g_clock.t - g_hubblot.tHintLast >= g_dtHubHint)
             {
                 g_hubblot.tHintLast = g_clock.t;
-                pvag = s_avagHubHint[gameworld];
+                pvag = (FLocalizedContent() ? s_avagHubHintLocalized : s_avagHubHint)[gameworld];
             }
         }
         else if ((g_pgsCur->grfgs & 2U) == 0)
         {
             g_pgsCur->grfgs |= 2U;
-            pvag = s_vagHubUnlocked;
+            pvag = FLocalizedContent() ? "HubUnlocked.vag" : s_vagHubUnlocked;
         }
 
         if (pvag != nullptr)
