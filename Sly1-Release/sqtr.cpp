@@ -1,6 +1,10 @@
 #include "sqtr.h"
 #include "alo.h"
 #include "render.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/authority.h"
+#endif
 
 void ClearSqtrm(SQTRM* psqtrm)
 {
@@ -18,6 +22,18 @@ void UpdateSqtrm(SQTRM* psqtrm, glm::vec3* ppos, glm::mat3* pmat, float swExtra,
 
     glm::vec3& posCurrent = ppos != nullptr ? *ppos : palo->xf.posWorld;
     glm::mat3& matCurrent = pmat != nullptr ? *pmat : palo->xf.matWorld;
+#ifdef CANE_MULTIPLAYER
+    // A replica presented across a cut (a warp, a party entrance's teleport
+    // or a snapshot step over one) has no motion between its two poses:
+    // start a new ribbon there instead of stretching one across the level.
+    if (cane::coop::onlineReplicaActive() && psqtrm->previousPoseValid &&
+        glm::length(posCurrent - psqtrm->posPrev) > std::max(150.0f, 6000.0f * dt))
+    {
+        ClearSqtrm(psqtrm);
+        psqtrm->posPrev = posCurrent;
+        psqtrm->matPrev = matCurrent;
+    }
+#endif
 
     glm::vec3 apos[2] = {};
     glm::vec3 av[2] = {};
@@ -32,6 +48,16 @@ void UpdateSqtrm(SQTRM* psqtrm, glm::vec3* ppos, glm::mat3* pmat, float swExtra,
     {
         apos[i] = posCurrent + matCurrent * psqtrm->aposLocal[i];
         CalculateAloMovement(palo, palo->paloRoot, apos[i], &av[i], nullptr, nullptr, nullptr);
+#ifdef CANE_MULTIPLAYER
+        // Replicas have displayed transforms, but no authoritative joint
+        // velocities. Derive cosmetic trail intensity from consecutive poses.
+        if (cane::coop::onlineReplicaActive()) {
+            const glm::vec3 previous = psqtrm->posPrev + psqtrm->matPrev * psqtrm->aposLocal[i];
+            const glm::vec3 movement = apos[i] - previous;
+            av[i] = psqtrm->previousPoseValid && glm::length(movement) < 1000.f
+                ? movement / dt : glm::vec3(0);
+        }
+#endif
     }
 
     float speed = 0.0f;

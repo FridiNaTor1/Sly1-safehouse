@@ -1,4 +1,14 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "network/authority.h"
+#include "network/player_model_renderer.h"
+#include "network/custom_map_runtime.h"
+#endif
 #include "alo.h"
+#ifdef CANE_MULTIPLAYER
+#include "platform/movement_math.h"   // (what a guest computes ahead must be bit for bit what the game does)
+#endif
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/debugmenu.h"
 #include "safehouse/rhythmicons.h"
@@ -833,6 +843,12 @@ void UpdateAloXfWorldHierarchy(ALO* palo)
 void UpdateAloHierarchy(ALO* palo, float dt)
 {
     if (palo->presentationOnly) return;
+#ifdef CANE_MULTIPLAYER
+    // Waiting van passengers retain their own attachments and transforms.
+    // Shared van/camera tracks have no player owner and continue normally.
+    if (cane::coop::onlineEntranceHolding(cane::coop::playerOwner(palo))) return;
+    cane::coop::PlayerContext playerContext(palo);
+#endif
 	if (palo->pvtalo->pfnUpdateAlo != nullptr
 #if defined(CANE_SAFEHOUSE)
 		&& !FShDebugSkipUpdate(palo)   // (the debug menu's noclip places it)
@@ -1138,6 +1154,12 @@ void PresetAloAccel(ALO* palo, float dt)
 
 void ProjectAloTransform(ALO* palo, float dt, int fParentDirty)
 {
+#ifdef CANE_MULTIPLAYER
+    // Declared party followers replay an owned source pose. Their copied
+    // traversal state is presentation until the native final handoff binds
+    // its attachment; projecting it would use absent controller references.
+    if(cane::coop::onlineScriptedFollowerPose(palo))return;
+#endif
 	int dirty = fParentDirty;
 	const float dtClock = g_clock.dt;
 
@@ -1163,11 +1185,15 @@ void ProjectAloTransform(ALO* palo, float dt, int fParentDirty)
 		if (!FIsZeroV(palo->xf.v) || !FIsZeroDv(palo->xf.dv))
 		{
 			// pos += v * dt + dv * 0.5f * dt^2
+#ifdef CANE_MULTIPLAYER
+			cane::movement::integratePosition(palo->xf.pos, palo->xf.v, palo->xf.dv, dtClock);
+#else
 			palo->xf.pos += palo->xf.v * dtClock;
 			palo->xf.pos += palo->xf.dv * (0.5f * dtClock * dtClock);
 
 			// v += dv * dt
 			palo->xf.v += palo->xf.dv * dtClock;
+#endif
 			dirty = 1;
 		}
 	}
@@ -1716,6 +1742,12 @@ void CreateAloActadj(ALO* palo, int nPriority, ACTADJ** ppactadj)
 
 void UpdateAloConstraints(ALO* palo)
 {
+#ifdef CANE_MULTIPLAYER
+    // Registered player skeletons are solved before authoritative capture.
+    // Both views keep that canonical pose during rendering; private portrait
+    // and preview clones retain their own constraint evaluation.
+    if (cane::coop::onlineReplicatedConstraints(palo)) return;
+#endif
 	ALOX* palox = palo->palox.get();
 
 	if (palox == nullptr)
@@ -3881,8 +3913,18 @@ void RenderFastShadow(ALO* palo, CM* pcm, RO* pro)
 
 void RenderAloAll(ALO* palo, CM* pcm, RO* pro)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::hideOnlinePlayerBody(palo)) return;
+#endif
 	if (palo->fHidden != 0)
 		return;
+#ifdef CANE_MULTIPLAYER
+	// Converted Source maps: fixed scenery outside the camera's PVS. Only the
+	// world traversal itself (no render override): a Prop Hunt disguise draws
+	// its source prop elsewhere through an override and must never be culled.
+	if (pro == nullptr && cane::coop::customMapCullObject(palo, pcm))
+		return;
+#endif
 
 	// Kept behind g_fBsp for debugging.
 	if (g_fBsp != 0 && palo->grfzon != 0 && palo->viss == 2 &&
@@ -4022,6 +4064,9 @@ void RenderAloAll(ALO* palo, CM* pcm, RO* pro)
 	 */
 	if (palo->pvtalo != nullptr && palo->pvtalo->pfnRenderAloSelf != nullptr)
 	{
+#ifdef CANE_MULTIPLAYER
+        if (!cane::coop::queueOnlinePlayerModelAttachment(palo,pcm,proOrig))
+#endif
 		palo->pvtalo->pfnRenderAloSelf(palo, pcm, proOrig);
 	}
 
@@ -4185,6 +4230,9 @@ void DupAloRo(ALO* palo, RO* proOrig, RO* proDup)
 
 void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::filterPlayerModelNativeGeometry(palo, pcm, pro)) return;
+#endif
 	RPL    rpl{};
 	RPLCEL rplCel{};
 	
@@ -4201,6 +4249,11 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 	{
 		auto& glob = palo->globset.aglob[i];
 		auto* pglobi = (palo->globset.aglobi.empty() ? nullptr : &palo->globset.aglobi[i]);
+#ifdef CANE_MULTIPLAYER
+		// Converted Source maps: a world chunk with no PVS-visible triangles.
+		if (pro == nullptr && cane::coop::customMapCullGlob(&glob, pcm))
+			continue;
+#endif
 
 		if (g_fBsp != 0 && pglobi != nullptr && pglobi->grfzon != 0 && palo->viss == 1)
 		{
@@ -4483,6 +4536,12 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 			palo->pvtalo->pfnUpdateAloInfluences(palo, pro);
 
 		if (!palo->apactPose.empty() && palo->globset.cpose > 0
+#ifdef CANE_MULTIPLAYER
+            // Replicated morphs are evaluated once per authority tick, even
+            // off camera. Rendering must not overwrite a received/predicted
+            // pose with this machine's inactive animation instances.
+            && !cane::coop::onlineReplicatedMorph(palo)
+#endif
         )
 		{
 			for (int ipose = 0; ipose < palo->globset.cpose; ++ipose)

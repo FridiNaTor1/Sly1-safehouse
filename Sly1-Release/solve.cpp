@@ -1,4 +1,8 @@
 #include "solve.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/engine.h"
+#endif
 
 // The SOs RenumberSo numbers under a root (the root and its SO descendants, the same walk).
 static int CpsoRenumberSo(SO* pso)
@@ -69,6 +73,9 @@ void SolveSwGroup(SW* psw, int cpsoRoot, SO** apsoRoot, int cpxp, XP** apxp, flo
         return;
     }
 
+#ifdef CANE_MULTIPLAYER
+    const uint64_t projectionTrace=cane::coop::beginOnlineNativeProjection(psw,cpsoRoot,apsoRoot);
+#endif
 
     const bool fPivot = (grfsg & GRFSG_Pivot) != 0;
 
@@ -136,11 +143,19 @@ void SolveSwGroup(SW* psw, int cpsoRoot, SO** apsoRoot, int cpxp, XP** apxp, flo
 
         SolveDzg(&dzg, 4, cpxp, apxp, acpso.data(), aapso.data());
 
+#ifdef CANE_MULTIPLAYER
+        if(projectionTrace)cane::coop::recordOnlineNativeProjection(projectionTrace,"penetration_before",dt,
+            uint32_t(grfsg),cpxp,apxp,&dzg);
+#endif
         ApplyDzg(&dzg, cpsoRoot, acpso.data(), aapso.data(), 100.0f, 1.0f);
 
         for (int i = 0; i < cpsoRoot; ++i) {
             apsoRoot[i]->pvtso->pfnDisplaceSo(apsoRoot[i], 0);
         }
+#ifdef CANE_MULTIPLAYER
+        if(projectionTrace)cane::coop::recordOnlineNativeProjection(projectionTrace,"penetration_after",dt,
+            uint32_t(grfsg),cpxp,apxp,&dzg);
+#endif
 
         if (grfsg == GRFSG_Penetration) {
             goto cleanup;
@@ -192,6 +207,10 @@ void SolveSwGroup(SW* psw, int cpsoRoot, SO** apsoRoot, int cpxp, XP** apxp, flo
 
 
     SolveDzgFric(&dzg, grfsg & ~GRFSG_Penetration, cpxp, apxp, acpso.data(), aapso.data(), dt);
+#ifdef CANE_MULTIPLAYER
+    if(projectionTrace)cane::coop::recordOnlineNativeProjection(projectionTrace,"impulse_before",dt,
+        uint32_t(grfsg),cpxp,apxp,&dzg);
+#endif
     ApplyDzg(&dzg, cpsoRoot, acpso.data(), aapso.data(), 5000.0f, 50.0f);
 
 cleanup:
@@ -212,6 +231,10 @@ cleanup:
         }
     }
 
+#ifdef CANE_MULTIPLAYER
+    if(projectionTrace && grfsg!=GRFSG_Penetration)
+        cane::coop::recordOnlineNativeProjection(projectionTrace,"impulse_after",dt,uint32_t(grfsg),cpxp,apxp,&dzg);
+#endif
 
     if (!fPivot && (grfsg & GRFSG_Impact) != 0) {
         for (int i = 0; i < cpxp; ++i) {
@@ -496,6 +519,9 @@ void SolveSw(SW* psw, float dt, GRFSG grfsg)
             const bool fProject = !fIsSo || static_cast<SO*>(palo)->fLockedAll;
 
             if (fProject && palo->cframeStatic < 2
+#ifdef CANE_MULTIPLAYER
+                && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(palo))
+#endif
                 )
                 palo->pvtalo->pfnProjectAloTransform(palo, g_clock.dt, 0);
 

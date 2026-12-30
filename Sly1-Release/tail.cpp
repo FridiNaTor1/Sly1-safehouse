@@ -1,4 +1,7 @@
 #include "tail.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 
 TAIL* NewTail()
 {
@@ -182,6 +185,11 @@ void PostTailLoad(TAIL* ptail)
 
 void UpdateTailConstraints(TAIL* ptail)
 {
+#ifdef CANE_MULTIPLAYER
+    // Guard the entire override: guarding its base IK call alone still lets
+    // the tail overwrite the received pose and integrate once per render.
+    if (cane::coop::onlineReplicatedConstraints(ptail)) return;
+#endif
 	UpdateAloConstraints(ptail);
     UpdateTailConstraintsAt(ptail,g_clock.dt,g_clock.t);
 }

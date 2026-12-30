@@ -8,6 +8,9 @@
 #include "totals.h"
 #include "gl.h"
 #include "content.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 void StartupHubBlot(HUBBLOT* phublot)
 {
@@ -76,6 +79,9 @@ void UpdateHubBlotActive(HUBBLOT* phubblot, JOY* pjoy)
     SMA* psmaWorld = phubsel->psmaWorld;
 
     if (phubsel->pdialogPending != nullptr
+#ifdef CANE_MULTIPLAYER
+        && (!cane::coop::onlineEngineActive() || cane::coop::onlineHost())
+#endif
         )
     {
         if (phubsel->pdialogPending == phubsel->apdialogProgress[0])

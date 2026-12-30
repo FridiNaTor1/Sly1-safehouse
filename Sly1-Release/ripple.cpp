@@ -1,4 +1,7 @@
 #include "ripple.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 void InitRipple(RIPPLE* pripple, glm::vec3* ppos, float scale, SO* psoTouch)
 {
@@ -13,6 +16,9 @@ void InitRipple(RIPPLE* pripple, glm::vec3* ppos, float scale, SO* psoTouch)
 
 void StockSplashSmall(glm::vec3* ppos, float scale, SO* psoTouch)
 {
+#ifdef CANE_MULTIPLAYER
+    if (ppos) cane::coop::recordOnlineRippleBurst(psoTouch,{ppos->x,ppos->y,ppos->z},scale,true);
+#endif
 	RIP* const prip = PripNewRipg(RIPT_Ripple, nullptr);
 
 	if (prip == nullptr)

@@ -92,6 +92,9 @@ layout(location = 8)  flat in vec2  vDarkenAlpha;
 layout(location = 9)  flat in ivec4 vDrawFlags;
 layout(location = 10) flat in uvec3 vShadowList;
 layout(location = 11) in float fogIntensity;
+#ifdef CANE_MULTIPLAYER
+layout(location = 12) flat in vec4 vOutfitColor;
+#endif
 
 layout(location = 0) out vec4 FragColor;
 
@@ -102,6 +105,30 @@ bool ShadowIntersectsSphere(vec3 objectCenter, float objectRadius, vec3 shadowCe
 vec3 ApplyProjectedShadow(SHADOW shadow);
 float SampleShadowTexture(SHADOW shadow, vec2 uv);
 void ApplyFog();
+#ifdef CANE_MULTIPLAYER
+// The personal outfit's colour on the blue pigment (vOutfitColor.a: 1 Sly's cloth, 2 the van's paint).
+float ClothMask(vec3 pigment)
+{
+    if (vOutfitColor.a < 0.5)
+        return 0.0;
+    float blue = pigment.b - max(pigment.r, pigment.g);
+    // Van paint is the bright, strongly blue texels only: the darker gang
+    // emblem, the pale cyan glass and every neutral/warm decal stay authored.
+    if (vOutfitColor.a > 1.5)
+        return smoothstep(0.24, 0.32, blue) * smoothstep(0.80, 0.90, pigment.b);
+    return smoothstep(0.06, 0.18, blue);
+}
+
+vec3 DyeCloth(vec3 pigment, float mask)
+{
+    float neutral = min(pigment.r, min(pigment.g, pigment.b));
+    // The van's pastel paint keeps half its white: full strength washes out.
+    if (vOutfitColor.a > 1.5)
+        neutral *= 0.5;
+    float brightness = max(pigment.r, max(pigment.g, pigment.b));
+    return mix(pigment, vec3(neutral) + (brightness - neutral) * vOutfitColor.rgb, mask);
+}
+#endif
 int ShadowListIndex(int i);
 
 int AvailableShadowCount()
@@ -192,6 +219,17 @@ void DrawThreeWay()
     vec4 diffuseTex  = texture(diffuseMap,  texcoord);
     vec4 saturateTex = texture(saturateMap, texcoord);
 
+#ifdef CANE_MULTIPLAYER
+    // Use the diffuse pigment mask for every lighting map, keeping shading,
+    // neutral fur/face texels, alpha and the separate eye atlas intact.
+    if (vOutfitColor.a > 0.5)
+    {
+        float mask = ClothMask(diffuseTex.rgb);
+        ambientTex.rgb = DyeCloth(ambientTex.rgb, mask);
+        diffuseTex.rgb = DyeCloth(diffuseTex.rgb, mask);
+        saturateTex.rgb = DyeCloth(saturateTex.rgb, mask);
+    }
+#endif
 
     vec3  lit = ambientTex.rgb * material.ambient + diffuseTex.rgb * material.midtone.rgb + saturateTex.rgb * material.light.rgb;
     float alpha = clamp(vertexColor.a * diffuseTex.a, 0.0, 1.0);

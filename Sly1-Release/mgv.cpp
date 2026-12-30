@@ -11,6 +11,12 @@
 #include "pnt.h"
 #include "sm.h"
 #include "stepzap.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/players.h"
+#include "network/lifecycle.h"
+#include "network/engine.h"
+#endif
 #include "sw.h"
 #include "stepzap.h"
 
@@ -142,6 +148,9 @@ void UpdateMgv(MGV* pmgv, float dt)
         LO* contact=pmgv->ploSpecialContact;
         pmgv->ploSpecialContact=nullptr;
         bool collect=true;
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive()) collect=cane::coop::collectOnlineVehicleCode(pmgv,contact);
+#endif
         if (collect) {
         EXPL* pexpl = reinterpret_cast<EXPL*>(
             PloFindSwObjectByClass(pmgv->psw, (GRFFSO)257, CID_EXPL,
@@ -149,6 +158,9 @@ void UpdateMgv(MGV* pmgv, float dt)
         if (pexpl)
             ExplodeExpl(pexpl);
 
+#ifdef CANE_MULTIPLAYER
+        if (!cane::coop::onlineEngineActive())
+#endif
         ++pmgv->cSecurityCodes;
         contact->pvtlo->pfnRemoveLo(contact);
         }
@@ -181,6 +193,20 @@ void UpdateMgv(MGV* pmgv, float dt)
     if (pmgv->pasegaDamage)
         uDamage = pmgv->pasegaDamage->tLocal /
             pmgv->pasegaDamage->paseg->tMax;
+#ifdef CANE_MULTIPLAYER
+    // One shared world clock: replicas (including an owner's own step)
+    // receive the host's rate, and the host slows it while any player's
+    // vehicle is damaged instead of the last updated vehicle deciding.
+    if (cane::coop::onlineReplicaActive()) {}
+    else if (cane::coop::playersActive())
+    {
+        bool fDamaged = false;
+        for (auto* actor : cane::coop::livingAvatars(pmgv->psw))
+            fDamaged |= actor->pvtlo->cid == CID_MGV && static_cast<MGV*>(actor)->pasegaDamage != nullptr;
+        g_rtClockPowerUp = fDamaged ? RT_MgvDamage : 1.0f;
+    }
+    else
+#endif
     g_rtClockPowerUp = pmgv->pasegaDamage ? RT_MgvDamage : 1.0f;
 
     const float sRadiusDamage =
@@ -306,6 +332,9 @@ void AdjustMgvNewXp(MGV* pmgv, XP* pxp, int ixpd)
     LO* other = pxp->axpd[1 - ixpd].psoRoot;
     if (!other) return;
     if (FIsBasicDerivedFrom(other, CID_BREAK)) {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineSpawnProtected(pmgv)) return;
+#endif
         if (pmgv->clives < 1) { if (!pmgv->pasegaDamage) pmgv->psoDeathSource = (SO*)other; }
         else pmgv->fDamagePending = 1;
     } else if (FMatchesLoName(other, (OID)1327)) pmgv->ploSpecialContact = other;
@@ -328,6 +357,10 @@ int FIsMgvInvulnerable(MGV* pmgv, ZPK) { return FInvulnerablePo(pmgv); }
 
 int FTakeMgvDamage(MGV* pmgv, ZPR* pzpr)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext owner(pmgv);
+    if (cane::coop::onlineSpawnProtected(pmgv)) return 1;
+#endif
     if (FIsMgvInvulnerable(pmgv, pzpr->zpk))
         return 0;
 
@@ -348,6 +381,10 @@ int FTakeMgvDamage(MGV* pmgv, ZPR* pzpr)
     {
         SetMgvMgvs(pmgv, MGVS_Dead);
     }
+#ifdef CANE_MULTIPLAYER
+    // The host's verdict and throw stand; the owner adopts them.
+    cane::coop::recordHostAvatarChange(pzpr->ploSource, pmgv);
+#endif
 
     MSGDMG msgdmg = { pmgv, pzpr->ploSource };
     pmgv->pvtlo->pfnSendLoMessage(pmgv, MSGID_damaged, &msgdmg);
@@ -363,6 +400,9 @@ void UseMgvCharm(MGV* pmgv) { UsePoCharm(pmgv); SetMgvMgvs(pmgv, MGVS_Active); }
 
 void SetMgvMgvs(MGV* pmgv, MGVS mgvs)
 {
+#ifdef CANE_MULTIPLAYER
+    if ((mgvs==MGVS_Dead || mgvs==MGVS_TryAgain) && cane::coop::reportOnlineDeath(pmgv)) return;
+#endif
     if (pmgv->mgvs == mgvs) return;
     if (pmgv->mgvs == MGVS_Charm) { pmgv->clives = 3; pmgv->tCharmState = g_clock.t; }
     pmgv->uAim = 0.0f;

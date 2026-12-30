@@ -65,6 +65,13 @@
 #include <sstream>
 #include <nlohmann/json.hpp>
 
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/audio.h"
+#include "platform/async_batch.h"
+#include "platform/music_excitation.h"
+#include "network/spu_reverb_effect.h"
+#endif
 
 extern std::string file;
 
@@ -309,6 +316,26 @@ static SpuMixSaturator* s_finalOutputProcessor = nullptr;
 #endif
 static bool s_effectReverbCreationAttempted = false;
 static bool s_effectStudioCCreationAttempted = false;
+#ifdef CANE_MULTIPLAYER
+// (the reverb voice runs the PS2's own reverb for every kind, on every system, instead of a general one; null: the
+// general one had to stand in)
+static SpuReverb* s_effectSpuReverb = nullptr;
+static int s_effectSpuMode = -1;	// (the mode it was last given)
+
+// The game's reverb kind as the sound chip's own mode number (the table at 0x274808 of SCUS_971.98).
+static int SpuReverbModeForKind(REVERBK kind)
+{
+	switch (kind)
+	{
+	case REVERBK_StudioA: return 2;
+	case REVERBK_StudioB: return 3;
+	case REVERBK_StudioC: return 4;
+	case REVERBK_Pipe: return 9;
+	case REVERBK_Room: return 1;
+	default: return 0;
+	}
+}
+#endif
 static std::atomic<bool> s_audioCriticalError{ false };
 static std::atomic<HRESULT> s_audioCriticalResult{ S_OK };
 static bool s_audioRecoveryPending = false;
@@ -535,6 +562,12 @@ static PendingVagLoad s_vagLoad;
 static void UpdateMusicSequencer(double logicalElapsed = -1.0);
 static void PrimeMusicSequencerStartup();
 static bool FinishPendingVagLoad();
+#ifdef CANE_MULTIPLAYER
+static cane::MusicExcitation s_musicExcitation;
+static bool StartVagFromPreparation(const char* fileName, double position);
+static void UpdateSpatialGameWaves();
+static void ClearSpatialGameWaves();
+#endif
 static bool RecoverAudioEngine();
 
 // The setting as the settings file keeps it: the chosen device's name ("" the system default).
@@ -1325,7 +1358,7 @@ bool EnsureEffectReverb()
 		ReportXAudioFailureOnce("Create 48 kHz dry-effects submix", dryResult);
 	}
 	HRESULT studioResult = S_OK;
-	#ifdef _WIN32
+	#if defined(_WIN32) && !defined(CANE_MULTIPLAYER)
 	if (!s_effectStudioCVoice && !s_effectStudioCCreationAttempted)
 	{
 		s_effectStudioCCreationAttempted = true;
@@ -1346,6 +1379,11 @@ bool EnsureEffectReverb()
 	{
 		s_effectReverbCreationAttempted = true;
 		IUnknown* reverb = nullptr;
+#ifdef CANE_MULTIPLAYER
+		s_effectSpuReverb = nullptr;
+		s_effectSpuMode = -1;
+		if (!CreateSpuReverbEffect(&reverb, &s_effectSpuReverb))
+#endif
 		genericResult = XAudio2CreateReverb(&reverb);
 		if (SUCCEEDED(genericResult) && !reverb)
 			genericResult = E_POINTER;
@@ -1356,6 +1394,10 @@ bool EnsureEffectReverb()
 			genericResult = s_xaudio2->CreateSubmixVoice(&s_effectReverbVoice, 2, 48000,
 				0, 1, nullptr, &chain);
 			reverb->Release();
+#ifdef CANE_MULTIPLAYER
+			if (FAILED(genericResult) || !s_effectReverbVoice)
+				s_effectSpuReverb = nullptr;	// (it went with the effect)
+#endif
 		}
 		ReportXAudioFailureOnce("Create generic reverb submix", genericResult);
 	}
@@ -1417,6 +1459,9 @@ void ResetEffectReverbProcessors()
 	{
 		s_effectReverbVoice->DestroyVoice();
 		s_effectReverbVoice = nullptr;
+#ifdef CANE_MULTIPLAYER
+		s_effectSpuReverb = nullptr;
+#endif
 	}
 	if (s_effectStudioCVoice)
 	{
@@ -1459,7 +1504,14 @@ void ApplyCurrentEffectReverb()
 	i3dl2.WetDryMix = 100.0f;
 	XAUDIO2FX_REVERB_PARAMETERS native{};
 	ReverbConvertI3DL2ToNative(&i3dl2, &native, FALSE);
+#ifdef CANE_MULTIPLAYER
+	// (a mode clears the chip's work area, a new depth alone keeps the tail)
+	if (const int mode = SpuReverbModeForKind(s_effectReverbKind); s_effectSpuReverb && mode != s_effectSpuMode)
+		s_effectSpuReverb->RequestMode(s_effectSpuMode = mode);
+	const HRESULT parametersResult = s_effectReverbVoice && !s_effectSpuReverb
+#else
 	const HRESULT parametersResult = s_effectReverbVoice
+#endif
 		? s_effectReverbVoice->SetEffectParameters(0, &native, sizeof(native)) : S_OK;
 	const HRESULT volumeResult = s_effectReverbVoice
 		? s_effectReverbVoice->SetVolume(genericWetLevel) : S_OK;
@@ -1665,6 +1717,11 @@ void CloseMusicVoice()
 	}
 	s_music989 = {};
 	s_musicStream = {};
+#ifdef CANE_MULTIPLAYER
+	// A new song starts from this machine's own excitement; the shared value
+	// applies only to the song it was sent for.
+	s_globalExcite = s_musicExcitation.clear();
+#endif
 }
 
 std::filesystem::path ResolveVagWav(const char* fileName)
@@ -2197,7 +2254,11 @@ void SetGlobalExciteValue(int excite)
 {
 	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
 	const int previous = s_globalExcite;
+#ifdef CANE_MULTIPLAYER
+	s_globalExcite = s_musicExcitation.request(excite);
+#else
 	s_globalExcite = static_cast<uint8_t>(std::clamp(excite, 0, 127));
+#endif
 	if (previous != s_globalExcite)
 		TraceMusicEvent("set_excite", previous, s_globalExcite);
 	ReapplyMusicAmeGroups(0);
@@ -3870,6 +3931,24 @@ void StartSound(SFXID sfxid, AMB** ppamb, ALO* palo, glm::vec3* ppos, float sSta
 	{
 		return;
 	}
+#ifdef CANE_MULTIPLAYER
+	// Publish before this machine's ear-distance culling. A guest elsewhere in
+	// the level can hear a sound which is inaudible to the host.
+	cane::net::SoundState onlineSound;
+	onlineSound.effect = static_cast<uint16_t>(index);
+	onlineSound.positioned = palo || ppos;
+	const glm::vec3 onlinePosition = palo ? palo->xf.posWorld : ppos ? *ppos : glm::vec3{};
+	onlineSound.position = { onlinePosition.x, onlinePosition.y, onlinePosition.z };
+	onlineSound.start = sStart;
+	onlineSound.full = sFull;
+	onlineSound.volume = uVolAtSource;
+	onlineSound.frequency = frq;
+	onlineSound.doppler = uDoppler;
+	if (plmRepeat) onlineSound.repeat = { plmRepeat->gMin, plmRepeat->gMax };
+	if (plmRepDist) onlineSound.spread = { plmRepDist->gMin, plmRepDist->gMax };
+	onlineSound.loop = FContinuousSound(sfxid) || (plmRepeat && plmRepeat->gMin >= 0);
+	auto onlineSoundId = onlineSound.loop ? 0u : cane::coop::recordOnlineSoundStart(onlineSound, palo);
+#endif
 	// A caller-provided handle is exclusive ownership of one logical sound.
 	// Replacing it without first stopping the old AMB loses the only handle to
 	// a looping voice and lets that voice stack indefinitely beneath the new one.
@@ -3903,6 +3982,9 @@ void StartSound(SFXID sfxid, AMB** ppamb, ALO* palo, glm::vec3* ppos, float sSta
 			StopSound(weakest, 0);
 		}
 	}
+#ifdef CANE_MULTIPLAYER
+	if (onlineSound.loop) onlineSoundId = cane::coop::recordOnlineSoundStart(onlineSound, palo);
+#endif
 	const bool continuous = FContinuousSound(sfxid);
 	const bool recurring = plmRepeat != nullptr && plmRepeat->gMin >= 0.0f;
 	float attenuatedVolume = uVolAtSource;
@@ -3943,9 +4025,20 @@ void StartSound(SFXID sfxid, AMB** ppamb, ALO* palo, glm::vec3* ppos, float sSta
 	AMB* amb = PambAlloc();
 	if (!amb)
 	{
+#ifdef CANE_MULTIPLAYER
+		if (onlineSound.loop && onlineSoundId)
+		{
+			AMB rejected{};
+			rejected.networkSoundId = onlineSoundId;
+			cane::coop::recordOnlineSoundEnd(&rejected, 0, false);
+		}
+#endif
 		return;
 	}
 	amb->sfxid = sfxid;
+#ifdef CANE_MULTIPLAYER
+	amb->networkSoundId = onlineSoundId;
+#endif
 	amb->iSerial = s_effectAmbSerial++;
 	amb->tStarted = g_clock.t;
 	amb->bnk = bank;
@@ -4026,6 +4119,9 @@ void RemoveAmb(AMB* pamb)
 {
 	if (pamb == nullptr || g_psw == nullptr)
 		return;
+#ifdef CANE_MULTIPLAYER
+	cane::coop::recordOnlineSoundEnd(pamb, 0, true);
+#endif
 	if (pamb == s_pambVagAmbient)
 	{
 		s_pambVagAmbient = nullptr;
@@ -4083,6 +4179,9 @@ void StopSound(AMB* pamb, int msRampdown)
 {
 	if (pamb == nullptr)
 		return;
+#ifdef CANE_MULTIPLAYER
+	cane::coop::recordOnlineSoundEnd(pamb, msRampdown, false);
+#endif
 	if (pamb == s_pambVagAmbient || static_cast<int>(pamb->sfxid) == -2)
 	{
 		s_pambVagAmbient = nullptr;
@@ -5305,6 +5404,10 @@ static bool FinishPendingVagLoad()
 
 void PreloadVag(const char* descriptorOrPath, double offsetSeconds)
 {
+#ifdef CANE_MULTIPLAYER
+	if (StartVagFromPreparation(descriptorOrPath, offsetSeconds))
+		return;
+#endif
 	StopVag();
 	if (!descriptorOrPath)
 		return;
@@ -5354,6 +5457,357 @@ void PreloadVag(const std::filesystem::path& path)
 	s_vagLoadCondition.notify_one();
 }
 
+#ifdef CANE_MULTIPLAYER
+// ---------------------------------------------------------------------------
+// Multiplayer: prepared scene speech, positional game speech, seeking, and the
+// shared excitement of adaptive music. Nothing here runs without a session.
+// ---------------------------------------------------------------------------
+static bool ValidVagPcm(const VagPcmData& data)
+{
+	const auto& f = data.format;
+	return f.formatTag == 1 && f.channels && f.channels <= 8 && f.bitsPerSample &&
+		f.bitsPerSample <= 32 && f.bitsPerSample % 8 == 0 &&
+		f.samplesPerSec >= 8000 && f.samplesPerSec <= 192000 &&
+		f.blockAlign == f.channels * (f.bitsPerSample / 8) &&
+		f.avgBytesPerSec == f.samplesPerSec * f.blockAlign &&
+		!data.pcm.empty() && data.pcm.size() <= UINT32_MAX && data.pcm.size() % f.blockAlign == 0;
+}
+
+bool LoadVagPcmFile(const std::filesystem::path& path, VagPcmData& data)
+{
+	VagPcmData replacement;
+	if (!LoadPcmWave(path, replacement.format, replacement.pcm) || !ValidVagPcm(replacement))
+		return false;
+	data = std::move(replacement);
+	return true;
+}
+
+struct PreparedVag
+{
+	std::shared_ptr<const VagPcmData> data;
+	std::filesystem::path path;
+};
+static cane::AsyncBatch<PreparedVag> s_vagPreparation(
+	[](const PreparedVag& value) { return value.data ? value.data->pcm.size() : 0; }, 128u * 1024u * 1024u);
+static std::string s_vagPreparationLevelFile;
+
+static std::string VagRequest(const char* fileName)
+{
+	if (!fileName)
+		throw std::runtime_error("Missing scene audio name");
+	std::size_t bytes = 0;
+	while (bytes < 4096 && fileName[bytes])
+		++bytes;
+	if (bytes == 4096)
+		throw std::runtime_error("Scene audio path is too long");
+	return std::string(fileName, bytes);
+}
+
+// Some retail lines (Duel by the Dragon's post-game vault goad) carry no VAG
+// identity. One player's game plays them silently; so does a shared scene.
+static bool VagRequestWithoutIdentity(const std::string& request)
+{
+	unsigned int identity = 0;
+	return request.empty() ||
+		(std::sscanf(request.c_str(), "VAG_%x", &identity) == 1 && identity == 0);
+}
+
+void BeginVagPreparation(uint64_t generation, uint64_t instance, const std::vector<const char*>& fileNames)
+{
+	std::vector<std::string> requests;
+	requests.reserve(fileNames.size());
+	for (const char* fileName : fileNames)
+		requests.push_back(VagRequest(fileName));
+	s_vagPreparationLevelFile = file;
+	s_vagPreparation.begin(generation, instance, std::move(requests),
+		[](const std::string& request, const cane::AsyncBatch<PreparedVag>::Cancelled& cancelled)
+		{
+			PreparedVag result;
+			result.path = ResolveNamedVag(request.c_str());
+			if (cancelled())
+				return result;
+			if (result.path.empty())
+			{
+				if (VagRequestWithoutIdentity(request))
+					return result;
+				throw std::runtime_error("Scene audio file is missing; verify your extracted assets: " + request);
+			}
+			auto data = std::make_shared<VagPcmData>();
+			if (!LoadVagPcmFile(result.path, *data))
+				throw std::runtime_error("Scene audio is unreadable or invalid: " + result.path.filename().string());
+			result.data = std::move(data);
+			return result;
+		});
+}
+
+VagPreparationStatus PollVagPreparation(uint64_t generation, uint64_t instance)
+{
+	const auto status = s_vagPreparation.poll(generation, instance);
+	// Voices and the audio device are finalized by their owner, never by the
+	// filesystem worker. Failure here must not acknowledge scene readiness.
+	if (status.ready && !EnsureMusicEngine())
+		return { true, false, true, status.files, status.bytes, status.seconds, "Cannot initialize dialogue audio" };
+	return { status.active, status.ready, status.failed, status.files, status.bytes, status.seconds, status.error };
+}
+
+void CancelVagPreparation()
+{
+	s_vagPreparation.cancel();
+}
+
+bool PreparedVagAvailable(const std::vector<const char*>& fileNames)
+{
+	if (!s_vagPreparation.ready() || s_vagPreparationLevelFile != file)
+		return false;
+	for (const char* fileName : fileNames)
+		if (!s_vagPreparation.requested(VagRequest(fileName)))
+			return false;
+	return true;
+}
+
+// Speech that is already in memory gets its voice at once, at the given place.
+static void StartPreparedVag(VagPcmData prepared, const std::filesystem::path& path, double position)
+{
+	if (!std::isfinite(position) || position < 0 || position > 7200)
+		throw std::runtime_error("Invalid dialogue audio position");
+	StopVag();
+	if (path.empty() || !ValidVagPcm(prepared) || !EnsureMusicEngine())
+		return;
+	const uint64_t first = static_cast<uint64_t>(position * prepared.format.samplesPerSec);
+	if (first >= prepared.pcm.size() / prepared.format.blockAlign)
+		return;
+	VagStreamState replacement{};
+	replacement.format = prepared.format;
+	replacement.pcm = std::move(prepared.pcm);
+	replacement.path = path;
+	BalanceFmvStereoPcm(replacement);
+	if (!CreateVagStreamVoice(replacement, first))
+		return;
+	{
+		std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+		s_vagStream = std::move(replacement);
+	}
+	RecalculateChannelVolume(2);
+}
+
+void PreloadVagPcm(VagPcmData prepared, const std::filesystem::path& path, double position)
+{
+	StartPreparedVag(std::move(prepared), path, position);
+}
+
+static bool StartVagFromPreparation(const char* fileName, double position)
+{
+	if (!fileName || !s_vagPreparation.active() || s_vagPreparationLevelFile != file)
+		return false;
+	const std::string request = VagRequest(fileName);
+	if (!s_vagPreparation.requested(request))
+		return false;
+	PreparedVag prepared;
+	if (!s_vagPreparation.copy(request, prepared))
+		throw std::runtime_error("Dialogue playback preceded preparation");
+	if (prepared.data)
+		StartPreparedVag(*prepared.data, prepared.path, position);
+	else
+		StopVag();
+	return true;
+}
+
+VagPlaybackInfo GetVagPlaybackInfo()
+{
+	FinishPendingVagLoad();
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	if (!s_vagStream.loaded || !s_vagStream.voice || !s_vagStream.format.samplesPerSec)
+		return {};
+	XAUDIO2_VOICE_STATE state{};
+	s_vagStream.voice->GetState(&state);
+	return { true, s_vagStream.started, s_vagStream.paused,
+		(static_cast<double>(s_vagStream.playBegin) + static_cast<double>(state.SamplesPlayed)) /
+			s_vagStream.format.samplesPerSec };
+}
+
+double VagPlaybackPosition()
+{
+	return GetVagPlaybackInfo().position;
+}
+
+bool SeekVagPlayback(double position)
+{
+	if (!std::isfinite(position) || position < 0 || position > 7200)
+		throw std::runtime_error("Invalid dialogue audio seek");
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	if (!s_vagStream.loaded)
+		return false;
+	// The old voice keeps its own bytes until its short fade has ended.
+	const std::filesystem::path path = s_vagStream.path;
+	StartPreparedVag({ s_vagStream.format, s_vagStream.pcm }, path, position);
+	return s_vagStream.loaded;
+}
+
+struct SpatialGameWave
+{
+	IXAudio2SourceVoice* voice = nullptr;
+	VagPcmData data;
+	glm::vec3 position{};
+	bool paused = false;
+	~SpatialGameWave() { if (voice) voice->DestroyVoice(); }
+};
+static std::vector<std::unique_ptr<SpatialGameWave>> s_spatialGameWaves;
+
+static void UpdateSpatialGameWaves()
+{
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	for (auto it = s_spatialGameWaves.begin(); it != s_spatialGameWaves.end();)
+	{
+		SpatialGameWave& sample = **it;
+		XAUDIO2_VOICE_STATE state{};
+		sample.voice->GetState(&state);
+		if (!state.BuffersQueued)
+		{
+			it = s_spatialGameWaves.erase(it);
+			continue;
+		}
+		const bool paused = FAmbientsPaused() != 0;
+		if (paused != sample.paused)
+		{
+			sample.paused = paused;
+			if (paused) sample.voice->Stop(); else sample.voice->Start();
+		}
+		float volume = 1.0f, pan = 0.0f;
+		if (const glm::vec3* ear = PposSoundEar())
+			CalculateVolPan(SDistSoundEar(*ear, sample.position), &sample.position, &volume, &pan, 1.0f, 6000.0f, 400.0f);
+		sample.voice->SetVolume(std::max(0.0f, volume) * kVagDriverGain * s_userDialogueVolume * s_channelVolumes[2]);
+		XAUDIO2_VOICE_DETAILS output{};
+		s_musicMasterVoice->GetVoiceDetails(&output);
+		std::vector<float> matrix(output.InputChannels, 0.0f);
+		const float side = std::sin(EffectSpatialPanDegrees(pan) * 3.141592654f / 180.0f);
+		if (!matrix.empty()) matrix[0] = s_stereoOutputEnabled ? (1.0f - side) * 0.5f : 0.5f;
+		if (matrix.size() > 1) matrix[1] = s_stereoOutputEnabled ? (1.0f + side) * 0.5f : 0.5f;
+		if (!matrix.empty()) sample.voice->SetOutputMatrix(s_musicMasterVoice, 1, output.InputChannels, matrix.data());
+		++it;
+	}
+}
+
+bool PlaySpatialGameWave(const std::filesystem::path& path, const glm::vec3& position)
+{
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	if (!EnsureMusicEngine())
+		return false;
+	auto sample = std::make_unique<SpatialGameWave>();
+	if (!LoadVagPcmFile(path, sample->data) || sample->data.format.channels != 1 ||
+		sample->data.pcm.size() > 16 * 1024 * 1024)
+		return false;
+	sample->position = position;
+	const SoundWaveFormat& f = sample->data.format;
+	WAVEFORMATEX format{};
+	format.wFormatTag = f.formatTag;
+	format.nChannels = f.channels;
+	format.nSamplesPerSec = f.samplesPerSec;
+	format.nAvgBytesPerSec = f.avgBytesPerSec;
+	format.nBlockAlign = f.blockAlign;
+	format.wBitsPerSample = f.bitsPerSample;
+	if (FAILED(s_xaudio2->CreateSourceVoice(&sample->voice, &format)))
+		return false;
+	XAUDIO2_BUFFER buffer{};
+	buffer.AudioBytes = static_cast<UINT32>(sample->data.pcm.size());
+	buffer.pAudioData = sample->data.pcm.data();
+	buffer.Flags = XAUDIO2_END_OF_STREAM;
+	if (FAILED(sample->voice->SubmitSourceBuffer(&buffer)))
+		return false;
+	if (s_spatialGameWaves.size() >= 8)
+		s_spatialGameWaves.erase(s_spatialGameWaves.begin());
+	IXAudio2SourceVoice* const voice = sample->voice;
+	s_spatialGameWaves.push_back(std::move(sample));
+	UpdateSpatialGameWaves();
+	return SUCCEEDED(voice->Start());
+}
+
+static void ClearSpatialGameWaves()
+{
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	s_spatialGameWaves.clear();
+}
+
+MusicExcitementInfo GetMusicExcitementInfo()
+{
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	return { static_cast<int>(s_musicStream.musid), s_globalExcite,
+		s_musicStream.state == MusicState::Playing, s_musicExcitation.shared() };
+}
+
+bool ApplySharedMusicExcitement(uint32_t bank, uint8_t excitement)
+{
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	if (bank > 65535 || excitement > 127)
+		throw std::runtime_error("Invalid shared music excitement");
+	if (s_musicStream.state != MusicState::Playing || static_cast<int>(s_musicStream.musid) != static_cast<int>(bank))
+		return false;
+	s_musicExcitation.apply(excitement);
+	SetGlobalExciteValue(s_musicExcitation.local());
+	return true;
+}
+
+void ClearSharedMusicExcitement()
+{
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	if (!s_musicExcitation.shared())
+		return;
+	s_musicExcitation.clear();
+	SetGlobalExciteValue(s_musicExcitation.local());
+}
+
+MusicPlaybackInfo GetMusicPlaybackInfo()
+{
+	std::lock_guard<std::recursive_mutex> lock(s_musicMutex);
+	MusicPlaybackInfo info;
+	info.song=int(s_musicStream.musid);
+	info.playing=s_musicStream.state==MusicState::Playing;
+	info.paused=s_musicStream.paused;
+	info.backendAvailable=s_xaudio2 && s_musicMasterVoice;
+	info.streamState=s_musicStream.state;
+	info.bankFilename=s_musicStream.path.filename().string().substr(0,128);
+	info.registers=s_music989.registers;
+	info.cachedRegisters=s_amRegisters;
+	info.excitement=s_globalExcite;
+	info.sequenceBytes=s_music989.sequence.size();
+	info.programCount=s_music989.programs.size();
+	info.segmentCount=s_music989.segmentOffsets.size();
+	info.activeCount=s_music989.activeSegments.size();
+	info.queuedCount=s_music989.pendingStarts.size();
+	info.tickAccumulator=s_music989.tickAccumulator;
+	if (s_music989.lastUpdate.time_since_epoch().count())
+	    info.lastUpdateAgeSeconds=std::chrono::duration<double>(
+	        std::chrono::steady_clock::now()-s_music989.lastUpdate).count();
+	// Only report offsets within the owned byte buffer. Integer comparisons
+	// avoid subtracting unrelated pointers if a malformed cursor is observed.
+	const auto sequenceBegin=reinterpret_cast<uintptr_t>(s_music989.sequence.data());
+	const auto offset=[&](const uint8_t* pointer)->int64_t {
+	    const auto value=reinterpret_cast<uintptr_t>(pointer);
+	    return pointer && !s_music989.sequence.empty() && value>=sequenceBegin &&
+	        value-sequenceBegin<=s_music989.sequence.size() ? int64_t(value-sequenceBegin) : -1;
+	};
+	constexpr size_t maxActive=32,maxQueued=64;
+	info.active.reserve(std::min(maxActive,info.activeCount));
+	for (size_t i=0;i<std::min(maxActive,info.activeCount);++i) {
+	    const auto& segment=s_music989.activeSegments[i];
+	    MusicSegmentPlaybackInfo value;
+	    value.id=segment.id;
+	    if (segment.id<s_music989.segmentHandles.size()) value.handle=s_music989.segmentHandles[segment.id];
+	    value.tempo=segment.tempo;value.ppq=segment.ppq;
+	    value.ticksLeft=segment.ticksLeft;value.repeatsRemaining=segment.repeatsRemaining;
+	    value.beginOffset=offset(segment.begin);value.cursorOffset=offset(segment.cursor);value.endOffset=offset(segment.end);
+	    value.tickError=segment.tickError;value.complete=segment.complete;value.needDelta=segment.needDelta;
+	    value.programs=segment.programs;value.muted=segment.muted;
+	    info.active.push_back(value);
+	}
+	info.queued.assign(s_music989.pendingStarts.begin(),
+	    s_music989.pendingStarts.begin()+std::min(maxQueued,info.queuedCount));
+	for (auto& active:s_music989.voices) if (active.voice) {
+	    XAUDIO2_VOICE_STATE state{};active.voice->GetState(&state);
+	    ++info.voices;info.samples+=state.SamplesPlayed;
+	}
+	return info;
+}
+#endif
 
 void PushSwReverb(SW* psw, REVERBK rvrbk, int depth)
 {
@@ -5436,6 +5890,10 @@ void KillMusic()
 
 void KillSounds(int msRampdown)
 {
+#ifdef CANE_MULTIPLAYER
+	CancelVagPreparation();
+	ClearSpatialGameWaves();
+#endif
 	(void)msRampdown;
 	// Positional AMB playback is not backed by live PC voices yet. The active
 	// streamed VAG/dialog is, so stop and close it during world teardown.
@@ -5478,6 +5936,9 @@ void KillExcitement()
 			slot.reset();
 	}
 	s_iexcCurHigh = 0;
+#ifdef CANE_MULTIPLAYER
+	s_musicExcitation.reset();
+#endif
 	s_globalExcite = 20;
 	g_iexcHyst = -100;
 	g_fSneakyFeet = 0;
@@ -5806,6 +6267,9 @@ static void ReleaseAudioEngineGraph(bool restartPersistentSounds)
 	{
 		s_effectReverbVoice->DestroyVoice();
 		s_effectReverbVoice = nullptr;
+#ifdef CANE_MULTIPLAYER
+		s_effectSpuReverb = nullptr;
+#endif
 	}
 	if (s_effectStudioCVoice)
 	{
@@ -6123,6 +6587,10 @@ void StartupSound()
 
 void ShutdownSound()
 {
+#ifdef CANE_MULTIPLAYER
+	s_vagPreparation.shutdown();
+	ClearSpatialGameWaves();
+#endif
 	{
 		std::lock_guard<std::mutex> lock(s_vagLoadMutex);
 		s_vagLoadWorkerRunning = false;
@@ -6576,6 +7044,9 @@ void UpdateSounds()
 		UpdateMusicSequencer(static_cast<double>(g_clock.dt));
 	}
 
+#ifdef CANE_MULTIPLAYER
+	UpdateSpatialGameWaves();   // (before the pause test: a pause stops them)
+#endif
 	if (FAmbientsPaused() != 0)
 		return;
 

@@ -389,6 +389,12 @@ class ALO : public LO
 	unsigned int cpaloFindSwObjects : 4;
 	unsigned int fApplyAseg : 1;
 
+#ifdef CANE_MULTIPLAYER
+	// Whose movement this actor is, remembered for one ownership pass (cane::coop::ownershipEpoch) and shared by its
+	// descendants.
+	mutable unsigned long long ownershipEpoch = 0;
+	mutable unsigned char ownershipMemo = 0;
+#endif
 };
 
 #ifdef ALO_IMPLEMENTATION

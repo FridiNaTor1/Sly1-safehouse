@@ -1,3 +1,9 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/lifecycle.h"
+#include "network/engine.h"
+#include "network/authority.h"
+#endif
 #include "stepzap.h"
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/coop.h"
@@ -144,6 +150,13 @@ void FinishJtZap (JT* pjt)
 int FTakeJtDamage(JT* pjt, ZPR* pzpr)
 {
     TraceRaleighCameraDamageEvent(static_cast<int>(pzpr->zpk), pzpr->ploSource, "received");
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlineReplicaActive())return 0;
+    if (cane::coop::onlinePropHuntDamage(pjt,pzpr)) return 0;
+    cane::coop::PlayerContext playerContext(pjt);
+    if (pzpr->ploSource && FIsBasicDerivedFrom(pzpr->ploSource, CID_ALO) &&
+        cane::coop::teammates(pjt, static_cast<ALO*>(pzpr->ploSource))) return 0;
+#endif
     const bool fInvulnerable = FInvulnerableJt(pjt, pzpr->zpk);
 
     if (fInvulnerable)
@@ -393,6 +406,9 @@ void RestoreJtDamageVelocity(JT* pjt)
 
 int FInvulnerableJt(JT* pjt, int damageKind)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineSpawnProtected(pjt)) return 1;
+#endif
     if (damageKind != 3 && damageKind != 5)
     {
         if (pjt->jts == 4)
@@ -448,6 +464,9 @@ int FInvulnerableJt(JT* pjt, int damageKind)
 
 void OnJtDead(JT *pjt)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::reportOnlineDeath(pjt)) return;
+#endif
     SetAloEyesClosed(pjt, 1.0f);
     HandlePlayerDeath();
 }

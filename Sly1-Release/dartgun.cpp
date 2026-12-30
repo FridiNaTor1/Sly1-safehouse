@@ -6,6 +6,11 @@
 #include "rat.h"
 #include "actla.h"
 #include "hide.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "network/model.h"
+#endif
 
 DARTGUN* NewDartgun()
 {
@@ -195,6 +200,15 @@ void UpdateDartgun(DARTGUN* pdartgun, float dt)
     constexpr OID OID_DartgunFire = static_cast<OID>(698);
     constexpr OID OID_DartgunFireRats = static_cast<OID>(699);
 
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive() && pdartgun->fJtInTargetArea) {
+        const auto owner=cane::coop::playerOwner(pdartgun->paloTarget);
+        if (!owner || cane::coop::playerLife(owner)!=cane::net::LifeState::Alive)
+            pdartgun->fJtInTargetArea=0;
+        else if (pdartgun->paloLookAt && pdartgun->paloLookAt->pactla)
+            SetActlaTarget(pdartgun->paloLookAt->pactla.get(),pdartgun->paloTarget,&g_vecZero);
+    }
+#endif
     UpdateBrk(pdartgun, dt);
 
     if (pdartgun->fBroken || pdartgun->paloTarget == nullptr || pdartgun->psma == nullptr)
@@ -341,6 +355,10 @@ void TrackDartgun(DARTGUN* pdartgun, OID* poidStateGoal)
 
     if (*poidStateGoal == OID_DartgunTrack) {
         pdartgun->paloLookAt->pactla->fUseTarget = 0;
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive())
+            SetActlaTarget(pdartgun->paloLookAt->pactla.get(),pdartgun->paloTarget,&g_vecZero);
+#endif
 
         if (pdartgun->dtFireInterval < g_clock.t - pdartgun->tLastFire && FPrepareDartgunToFire(pdartgun))
             *poidStateGoal = OID_DartgunFire;
@@ -418,6 +436,12 @@ void FireDartgun(DARTGUN* pdartgun)
     else {
         paloTarget = pdartgun->paloTarget;
         dzTarget = pdartgun->dzTarget;
+#ifdef CANE_MULTIPLAYER
+        if(cane::coop::onlineEngineActive()) {
+            const auto owner=cane::coop::playerOwner(paloTarget);
+            if(!owner || cane::coop::playerLife(owner)!=cane::net::LifeState::Alive) return;
+        }
+#endif
     }
 
     DART* pdart = pdartgun->pdartReadyToFire;
@@ -525,6 +549,20 @@ void AddDartgunTargetAreaTarget(DARTGUN* pdartgun, ALO* paloTarget)
 {
     if (!paloTarget) return;
     if (FIsBasicDerivedFrom(paloTarget, CID_JT)) {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive()) {
+            const auto owner=cane::coop::playerOwner(paloTarget);
+            if (!owner || cane::coop::playerLife(owner)!=cane::net::LifeState::Alive) return;
+            // fUseTarget now also serves private Sly targeting. Retire a
+            // former rat selection so FireDartgun cannot interpret it as one.
+            pdartgun->pratTarget=nullptr;
+            auto* sly=static_cast<JT*>(paloTarget);
+            if (!pdartgun->fJtInTargetArea ||
+                glm::distance(sly->paloGut->xf.posWorld,pdartgun->xf.posWorld)<
+                glm::distance(pdartgun->paloTarget->xf.posWorld,pdartgun->xf.posWorld))
+                pdartgun->paloTarget=sly->paloGut;
+        }
+#endif
         pdartgun->fJtInTargetArea = 1;
         return;
     }

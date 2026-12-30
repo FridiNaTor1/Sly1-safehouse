@@ -1,5 +1,9 @@
 #include "tn.h"
 #include "jt.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/competition_engine.h"
+#endif
 
 TN* NewTn()
 {
@@ -350,6 +354,9 @@ void* GetTnPaloTarget(TN* ptn)
 
 void SetTnPaloTarget(TN* ptn, ALO* paloTarget)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlineTunnelCameraTarget(ptn,paloTarget)) return;
+#endif
     ptn->paloTarget = paloTarget;
 }
 
@@ -385,6 +392,9 @@ void* GetTnTnsOverride(TN* ptn)
 
 void SetTnTnsOverrideUser(TN* ptn, TNS tnsOverride)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlineTunnelCameraOverride(ptn,int(tnsOverride))) return;
+#endif
     ptn->tnsOverride = tnsOverride;
 }
 
@@ -535,6 +545,11 @@ void SetTnTns(TN* ptn, TNS tns)
         return;
 
     bool personalCamera=true;
+#ifdef CANE_MULTIPLAYER
+    // Competition participants simulate their own native world. Those
+    // cameras use the original bindings instead of the shared-world adapter.
+    personalCamera=!cane::coop::onlineEngineActive() || cane::coop::nativeCompetitionTick();
+#endif
     // Shared authored callbacks still run once. Camera bindings belong to
     // each player's private TN copy in the online camera-volume adapter.
     switch (tns)
@@ -562,6 +577,9 @@ void SetTnTns(TN* ptn, TNS tns)
 
 void SetTnTnsOverride(TN* ptn, TNS tnsOverride)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlineTunnelCameraOverride(ptn,int(tnsOverride))) return;
+#endif
     if (ptn->tnsOverride == tnsOverride)
         return;
 
@@ -594,6 +612,9 @@ void UpdateTnCallback(TN* ptn, MSGID msgid, void* pv)
     const bool fCanSwitch = ptn->fSwitchInAir != 0 || pjtFocus != g_pjt || pjtFocus->jts != JTS_Jump || g_pcm->fCut != 0 || ptn->tnsOverride != TNS_Nil;
 
     bool fLeavePersonalCamera = false;
+#ifdef CANE_MULTIPLAYER
+    fLeavePersonalCamera = cane::coop::nativeCompetitionTick() && tns == TNS_Out;
+#endif
     if (fCanSwitch || fLeavePersonalCamera)
         SetTnTns(ptn, tns);
 }

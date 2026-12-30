@@ -2,6 +2,10 @@
 #include "jt.h"
 #include "rat.h"
 #include <cstdio>
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+#endif
 
 bool g_fDisableDeathBarriers = false;
 
@@ -280,10 +284,27 @@ static void ZapVolumePlayer(VOLZP* pvolzp, PO* player)
 
 void UpdateVolzp(VOLZP* pvolzp, float dt)
 {
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::onlineEngineActive() && !cane::coop::onlineHost())
+		return;
+#endif
 	UpdateSo(pvolzp, dt);
 	if (g_fDisableDeathBarriers && pvolzp->zpd.zpk == ZPK_Pit)
 		return;
 
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::onlineEngineActive())
+	{
+		// Keep the authored volume/contact rules, but evaluate each owned avatar.
+		// Scope callbacks, charm checks and throws to the player entering it.
+		for (auto* player : cane::coop::livingAvatars(pvolzp->psw))
+		{
+			cane::coop::PlayerContext context(player);
+			ZapVolumePlayer(pvolzp, player);
+		}
+		return;
+	}
+#endif
 	ZapVolumePlayer(pvolzp, PpoCur());
 }
 

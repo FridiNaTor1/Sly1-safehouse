@@ -7,6 +7,10 @@
 #include "chkpnt.h"
 #include "debug.h"
 #include "fmv.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/lifecycle.h"
+#include "po.h"
+#endif
 
 void StartupGame()
 {
@@ -507,6 +511,9 @@ int CcharmMost()
 
 void HandlePlayerDeath()
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::reportOnlineDeath(PpoCur())) return;
+#endif
     if (g_pgsCur == nullptr)
         return;
 

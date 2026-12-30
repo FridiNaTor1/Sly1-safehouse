@@ -12,6 +12,10 @@
 #include "turret.h"
 #include "pnt.h"
 #include "xform.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/authority.h"
+#endif
 
 static bool FGetCplookTargetPos(LO* plo, glm::vec3* ppos)
 {
@@ -409,6 +413,9 @@ void UpdateCplook(CPLOOK* pcplook, CPDEFI* pcpdefi, JOY* pjoy, float dt)
 		float inputTilt = GLimitAbs(pjoy->y, 1.0f);
 #endif
 		const bool fInputGated = g_pjt != nullptr && PpoCur() == g_pjt && g_pjt->jtbs != JTBS_Peek_Peek
+#ifdef CANE_MULTIPLAYER
+			&& !cane::coop::onlineReplicaActive()
+#endif
 			;
 		if (fInputGated)
 		{

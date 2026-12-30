@@ -6,6 +6,14 @@
 #include "credit.h"
 #include "acs.h"
 #include "Input.h"
+#ifdef CANE_MULTIPLAYER
+#include "jt.h"
+#include "network/players.h"
+#include "network/model.h"
+#include "network/progress_engine.h"
+#include "network/authority.h"
+#include "network/lifecycle.h"
+#endif
 
 CHKPNT* NewChkpnt()
 {
@@ -249,11 +257,30 @@ void UpdateChkpnt(CHKPNT* pchkpnt, float dt)
         pchkpnt->pvtlo->pfnRemoveLo(pchkpnt);
 		return;
 	}
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        cane::coop::updateOnlineCheckpoint(pchkpnt);
+        return;
+    }
+#endif
     CheckChkpntPlayer(pchkpnt);
 }
 
 int FAbsorbChkpntWkr(CHKPNT* pchkpnt, WKR* pwkr)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        if (cane::coop::onlineReplicaActive() || !pwkr->ploSource ||
+            !FIsBasicDerivedFrom(pwkr->ploSource,CID_ALO)) return 0;
+        auto* source = static_cast<ALO*>(pwkr->ploSource);
+        if (!cane::coop::playerOwner(source)) return FAbsorbSoWkr(pchkpnt,pwkr);
+        if (cane::coop::playerLife(cane::coop::playerOwner(source)) != cane::net::LifeState::Alive) return 0;
+        if (FGetChkmgrIchk(&g_chkmgr,pchkpnt->ichkTriggered) && cane::coop::onlineSpawnProtected(source)) return 1;
+        cane::coop::PlayerContext context(source);
+        TriggerChkpnt(pchkpnt);
+        return 1;
+    }
+#endif
 	PO* ppoCurrent = (PO*)PpoCur();
 
 	if (pwkr->ploSource != ppoCurrent)
@@ -299,6 +326,9 @@ void TriggerChkpnt(CHKPNT* pchkpnt)
 
 	if (pchkpnt->psma != nullptr)
 		SetSmaGoal(pchkpnt->psma, (OID)smaGoal);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineCheckpointReached(pchkpnt);
+#endif
 }
 
 void AddChkpntVol(CHKPNT* pchkpnt, OID oidVol)

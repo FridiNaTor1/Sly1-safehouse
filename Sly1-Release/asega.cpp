@@ -16,6 +16,10 @@
 #include "fmv.h"
 #include "mb.h"
 #include "Input.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+#endif
 
 ASEGA* PasegaNew(SW* psw)
 {
@@ -70,8 +74,17 @@ void* GetAsegaHandsOff(ASEGA* pasega)
 
 void SetAsegaHandsOff(ASEGA* pasega, int fHandsOff)
 {
+#ifdef CANE_MULTIPLAYER
+    if(fHandsOff && cane::coop::onlinePropHuntActive())return;
+#endif
     if (fHandsOff != pasega->fHandsOff) 
     {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlinePersonalAnimationControl(pasega,fHandsOff!=0)) {
+            pasega->fHandsOff=fHandsOff;
+            return;
+        }
+#endif
         if (fHandsOff == 0) {
             DecrementSwHandsOff(g_psw);
             pasega->fHandsOff = fHandsOff;
@@ -124,6 +137,10 @@ ACTSEG* PactsegFindAsega(ASEGA* pasega, OID oid)
 
 void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext owner(pasega->callbackOwner ?
+        cane::coop::playerAvatar(pasega->callbackOwner) : pasega->paloRoot);
+#endif
     if (pasega->presentationOnly || (pasega->paloRoot && pasega->paloRoot->presentationOnly)) {
         // Portrait morphs and expression state machines are local visual
         // state. Resolve mutable targets only in this portrait's private tree:
@@ -336,6 +353,12 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
             CAMERA* pcamera = channel && FIsBasicDerivedFrom(channel->palo, CID_CAMERA)
                 ? static_cast<CAMERA*>(channel->palo)
                 : static_cast<CAMERA*>(PloFindSwObject(psw, 4, pea->object.oid, paseg));
+#ifdef CANE_MULTIPLAYER
+            if(!pcamera && cane::coop::onlineHost()) {
+                auto* shot=PloFindSwObject(psw,0x104,pea->object.oid,paseg);
+                if(shot && FIsBasicDerivedFrom(shot,CID_CAMERA)) pcamera=static_cast<CAMERA*>(shot);
+            }
+#endif
 
             if (!pcamera)
                 break;
@@ -499,6 +522,12 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
                     PloFindSwNearest(psw, peaa->oidRoot, paseg->paloParent));
             }
 
+#ifdef CANE_MULTIPLAYER
+            // A chained clip rooted on the authored Sly starts on the player
+            // this clip belongs to (its callback scope), not the host's avatar.
+            if (paloStart && cane::coop::onlineHost())
+                paloStart = static_cast<ALO*>(cane::coop::ownedScriptReference(paloStart));
+#endif
             if (pasegStart)
                 ApplyAseg(pasegStart, paloStart, peaa->tLocal, peaa->svtLocal, 0, nullptr);
 
@@ -674,15 +703,24 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
                 --pasega->ieaCur;
                 *pfRetracted = 1;
             }
+#ifdef CANE_MULTIPLAYER
+            cane::coop::recordOnlineAsegaPresentation(pasega, pea);
+#endif
             break;
         }
 
         case EATYP_StopVag:
         StopVag();
+#ifdef CANE_MULTIPLAYER
+        cane::coop::recordOnlineAsegaPresentation(pasega, pea);
+#endif
         break;
 
         case EATYP_PreloadVag:
         PreloadVagFileName(pea->string.pchz.get());
+#ifdef CANE_MULTIPLAYER
+        cane::coop::recordOnlineAsegaPresentation(pasega, pea);
+#endif
         break;
 
         case EATYP_PoseCombo:
@@ -804,10 +842,16 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
         }
 
         case EATYP_ShowLetterbox:
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlinePersonalAnimationPresentation(pasega)) break;
+#endif
         AcquireSwLetterbox(psw);
         break;
 
         case EATYP_HideLetterbox:
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlinePersonalAnimationPresentation(pasega)) break;
+#endif
         ReleaseSwLetterbox(psw);
         break;
 
@@ -818,15 +862,24 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
         case EATYP_PlaceCredits:
         g_credit.pvtblot->pfnSetBlotClock(&g_credit, &pasega->tLocal);
         PlaceCredit(&g_credit, static_cast<float>(pea->place.x), static_cast<float>(pea->place.y), pea->place.cline);
+#ifdef CANE_MULTIPLAYER
+        cane::coop::recordOnlineAsegaPresentation(pasega, pea);
+#endif
         break;
 
         case EATYP_VacateCredits:
         g_credit.pvtblot->pfnSetBlotClock(&g_credit, nullptr);
         VacateCredit(&g_credit);
+#ifdef CANE_MULTIPLAYER
+        cane::coop::recordOnlineAsegaPresentation(pasega, pea);
+#endif
         break;
 
         case EATYP_SetCredit:
         SetCreditLine(&g_credit, pea->credit.iline, pea->credit.pchz.get(), static_cast<float>(pea->credit.dtVisible) / 256.0f);
+#ifdef CANE_MULTIPLAYER
+        cane::coop::recordOnlineAsegaPresentation(pasega, pea);
+#endif
         break;
 
         case EATYP_StartSplash:
@@ -849,6 +902,11 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
 
         case EATYP_StartScript:
         {
+#ifdef CANE_MULTIPLAYER
+            // Replicas receive the host's actor and cinematic presentation;
+            // they never advance a second authoritative joystick script.
+            if (cane::coop::onlineEngineActive() && !cane::coop::onlineHost()) break;
+#endif
             JSG* pjsg = static_cast<JSG*>(PloFindSwObject(psw, 260, pea->object.oid, paloRoot));
 
             if (pjsg)
@@ -959,6 +1017,16 @@ void RemoveAsega(ASEGA* pasega)
 
 void RetractAsega(ASEGA* pasega)
 {
+#ifdef CANE_MULTIPLAYER
+    // A world clip (an idle lock, a door, a waiting cutscene) retracted
+    // inside a player's callback ends because of that player: its retract
+    // events and scripts (the use-keys trigger) run as theirs, not as the
+    // player whose scope happened to apply the clip (the host at load).
+    const bool retractedByPlayer=cane::coop::onlineHost() && cane::coop::scopedPlayerId() &&
+        !cane::coop::playerOwner(pasega->paloRoot);
+    cane::coop::PlayerContext owner(retractedByPlayer ? nullptr : pasega->callbackOwner ?
+        cane::coop::playerAvatar(pasega->callbackOwner) : pasega->paloRoot);
+#endif
     ASEG* paseg = pasega->paseg;
     SW* psw = paseg->psw;
     for (EA& ea : paseg->aeaRetract)
@@ -967,6 +1035,9 @@ void RetractAsega(ASEGA* pasega)
         HandleAsegaEvent(pasega, &ea, &fRetracted);
     }
 
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineEntranceRetracted(pasega);
+#endif
 
     SendAsegaMessage(pasega, MSGID_asega_retracted, pasega);
 
@@ -1123,6 +1194,10 @@ int FWrapAsegaTime(ASEGA* pasega, float* ptLocal, float* psvtLocal)
 
 void UpdateAsega(ASEGA* pasega, float dt)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext owner(pasega->callbackOwner ?
+        cane::coop::playerAvatar(pasega->callbackOwner) : pasega->paloRoot);
+#endif
     ASEG* paseg = pasega->paseg;
 
     // Retail bypasses the frozen-object early-out while Ruby's synchronized

@@ -53,6 +53,9 @@ int  FInflictWaterZap(WATER* pwater, XP* pxp, ZPR* pzpr);
 void* PzpdEnsureWater(WATER* pwater, ENSK ensk);
 void WakeSoWater(SO* pso, WATER* pwater, float dt, glm::vec3* pvCurrent, glm::vec3* pposSurface, float dtWakeMin, float gScale);
 void DeleteWater(WATER* pwater);
+#ifdef CANE_MULTIPLAYER
+void UpdateSwOwnedWater(SW* psw, SO* pso);
+#endif
 
 extern CLQ s_clqDampV;
 extern CLQ s_clqDampW;

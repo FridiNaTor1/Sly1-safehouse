@@ -6,6 +6,15 @@
 #include "sm.h"
 #include "dialog.h"
 #include "spliceobj.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "network/authority.h"
+#include "network/model.h"
+#include "spaprops.h"
+#include "proc.h"
+#include "frame.h"
+#endif
 
 BUTTON* NewButton()
 {
@@ -151,6 +160,11 @@ void CloneButton(BUTTON* pbutton, BUTTON* pbuttonBase)
     int ichk = pbutton->btn.ichkPushed;
     CloneSo(pbutton, pbuttonBase);
 
+#ifdef CANE_MULTIPLAYER
+    pbutton->pressOwners.clear();
+    pbutton->launchOwners.clear();
+    pbutton->pressOwnersUntil = 0;
+#endif
     pbutton->btnt = pbuttonBase->btnt;
     pbutton->btn = pbuttonBase->btn;
     pbutton->coidPush = pbuttonBase->coidPush;
@@ -481,11 +495,171 @@ void UpdateButtonInternalXps(BUTTON* pbutton)
     pxp->elas = 0.0f;
 }
 
+#ifdef CANE_MULTIPLAYER
+namespace {
+bool PersonalLaunchButton(BUTTON* button);
+void CaptureButtonOwners(BUTTON* button)
+{
+    std::vector<uint32_t> touching;
+    const bool launch=PersonalLaunchButton(button);
+    auto add = [&](SO* actor) {
+        // A remote launch can retain a contact pair until the next collision
+        // solve. It must not trigger a second bounce while already rising.
+        if(launch && actor->xf.v.z>100.f)return;
+        const auto id = cane::coop::playerOwner(actor);
+        if (!id || !cane::coop::registeredPlayerAvatar(actor) ||
+            cane::coop::playerLife(id) != cane::net::LifeState::Alive || !FCheckButtonObject(button, actor)) return;
+        touching.push_back(id);
+        cane::coop::PlayerContext scope(actor);
+        cane::coop::recordOnlineContact(button, actor, "button-contact");
+    };
+    auto* root = static_cast<SO*>(button->paloRoot);
+    for (auto* ox = root->poxa ? root->poxa->pox : nullptr; ox; ox = ox->poxNext)
+        for (auto* xp = ox->pxp; xp; xp = xp->pxpNext) {
+            const int side = xp->axpd[0].psoRoot != root;
+            if (xp->axpd[side].psoLeaf == button) add(xp->axpd[1-side].psoRoot);
+        }
+    if (button->btnt == BTNT_Hang)
+        for (auto* actor : cane::coop::livingPlayers(button->psw))
+            if (actor->jts == JTS_Hang && actor->phndCur == button->phndSwitchHook) add(actor);
+    std::sort(touching.begin(), touching.end());
+    touching.erase(std::unique(touching.begin(), touching.end()), touching.end());
+    if (!touching.empty()) {
+        // Depression may reach its end stop just after the landing contact.
+        if (g_clock.t > button->pressOwnersUntil) button->pressOwners.clear();
+        std::erase_if(button->pressOwners, [](auto owner) {return owner.second!=cane::coop::playerCallbackLifetime(owner.first);});
+        for (auto id : touching) {
+            const auto owner=std::pair{id,cane::coop::playerCallbackLifetime(id)};
+            if (std::find(button->pressOwners.begin(), button->pressOwners.end(), owner) == button->pressOwners.end())
+                button->pressOwners.push_back(owner);
+        }
+        std::sort(button->pressOwners.begin(), button->pressOwners.end());
+        button->pressOwnersUntil = g_clock.t + .2f;
+    } else if (g_clock.t > button->pressOwnersUntil) button->pressOwners.clear();
+}
+// A pushed binding can launch through a scheduled procedure instead of a
+// direct statement (Back Alley Heist's awnings: (schedule-callback 0.05 p)).
+// The procedure named by such a statement is part of the same launch.
+CPair* ScheduledLaunchCode(BUTTON* button, CPair* head)
+{
+    if (head->m_ref.m_tagk != TAGK_Bifk || head->m_ref.m_bifk != BIFK_ScheduleCallback || !head->m_ppairNext) return nullptr;
+    auto* procedure = head->m_ppairNext->m_ppairNext.get();
+    if (!procedure) return nullptr;
+    CRef ref = procedure->m_ref;
+    if (ref.m_tagk == TAGK_Symid && !button->pframe->FFindBinding(ref.m_symid, true, &ref)) return nullptr;
+    return ref.m_tagk == TAGK_Proc && ref.m_pproc ? ref.m_pproc->m_ppairCodeExpr : nullptr;
+}
+// Only personal launch callbacks may run once per contacting teammate.
+// Ordinary switches/rewards/objectives retain one authoritative commit.
+bool PersonalLaunchButton(BUTTON* button)
+{
+    CRef callback;
+    if (!button->pframe || !button->pframe->FFindBinding(2, true, &callback) ||
+        callback.m_tagk != TAGK_Proc || !callback.m_pproc) return false;
+    unsigned budget = 512;
+    auto find = [&](auto&& self, CPair* pair, unsigned depth) -> bool {
+        for (; pair && budget && depth < 16; pair = pair->m_ppairNext.get()) {
+            --budget;
+            const auto& ref = pair->m_ref;
+            if (ref.m_tagk != TAGK_Pair || !ref.m_ppair) continue;
+            auto* head = ref.m_ppair.get();
+            if (head->m_ref.m_tagk == TAGK_Bifk && head->m_ref.m_bifk == BIFK_GetO && head->m_ppairNext) {
+                auto* option = head->m_ppairNext->m_ppairNext.get();
+                if (option && option->m_ref.m_tagk == TAGK_S32) {
+                    auto* entry = PeopidFind(g_pjt, option->m_ref.m_n);
+                    if (entry && entry->optdat.pvThunkFn == reinterpret_cast<PVTHUNKFN>(RefThunkJtTHROW)) return true;
+                }
+            }
+            if (auto* scheduled = ScheduledLaunchCode(button, head); scheduled && self(self, scheduled, depth + 1)) return true;
+            if (self(self, head, depth + 1)) return true;
+        }
+        return false;
+    };
+    return find(find, callback.m_pproc->m_ppairCodeExpr, 0);
+}
+bool ReadLaunchButton(BUTTON* button, glm::vec3& target, float& angle, float& steer)
+{
+    CRef callback;
+    if (!button->pframe || !button->pframe->FFindBinding(2,true,&callback) ||
+        callback.m_tagk!=TAGK_Proc || !callback.m_pproc) return false;
+    auto literal=[&](const CRef& ref,CRef& result) {
+        result=ref;
+        if(ref.m_tagk==TAGK_Symid && !button->pframe->FFindBinding(ref.m_symid,true,&result))return false;
+        return result.m_tagk==TAGK_Vector || result.m_tagk==TAGK_F32 || result.m_tagk==TAGK_S32;
+    };
+    unsigned budget=512;
+    auto find=[&](auto&& self,CPair* pair,unsigned depth)->bool {
+        for(;pair && budget && depth<16;pair=pair->m_ppairNext.get()) {
+            --budget;
+            if(pair->m_ref.m_tagk!=TAGK_Pair || !pair->m_ref.m_ppair)continue;
+            auto* head=pair->m_ref.m_ppair.get();
+            if(head->m_ref.m_tagk==TAGK_Pair && head->m_ref.m_ppair) {
+                auto* method=head->m_ref.m_ppair.get();
+                auto* option=method->m_ppairNext ? method->m_ppairNext->m_ppairNext.get() : nullptr;
+                if(method->m_ref.m_tagk==TAGK_Bifk && method->m_ref.m_bifk==BIFK_GetO && option && option->m_ref.m_tagk==TAGK_S32) {
+                    auto* entry=PeopidFind(g_pjt,option->m_ref.m_n);
+                    if(entry && entry->optdat.pvThunkFn==reinterpret_cast<PVTHUNKFN>(RefThunkJtTHROW)) {
+                        CRef args[3];auto* arg=head->m_ppairNext.get();
+                        for(unsigned i=0;i<3;++i) {
+                            if(!arg || !literal(arg->m_ref,args[i]))return false;
+                            arg=arg->m_ppairNext.get();
+                        }
+                        if(arg || args[0].m_tagk!=TAGK_Vector || args[1].m_tagk==TAGK_Vector || args[2].m_tagk==TAGK_Vector)return false;
+                        target=args[0].m_vector;angle=args[1].RefCoerceF32().m_g;steer=args[2].RefCoerceF32().m_g;
+                        return std::isfinite(target.x) && std::isfinite(target.y) && std::isfinite(target.z) &&
+                            std::isfinite(angle) && angle>0 && angle<1.57f && std::isfinite(steer) && steer>=0 && steer<=1;
+                    }
+                }
+            }
+            if(auto* scheduled=ScheduledLaunchCode(button,head);scheduled && self(self,scheduled,depth+1))return true;
+            if(self(self,head,depth+1))return true;
+        }
+        return false;
+    };
+    return find(find,callback.m_pproc->m_ppairCodeExpr,0);
+}
+void LaunchButtonOwners(BUTTON* button)
+{
+    // A delayed guest may arrive while a teammate has already compressed the
+    // shared mattress. Its launch still belongs to that guest, once per press.
+    const auto owners=button->pressOwners;
+    for(auto owner:owners) {
+        const auto [id,lifetime]=owner;
+        if(lifetime!=cane::coop::playerCallbackLifetime(id) ||
+            std::find(button->launchOwners.begin(),button->launchOwners.end(),owner)!=button->launchOwners.end())continue;
+        auto* actor=cane::coop::playerAvatar(id);
+        if(!actor || cane::coop::playerLife(id)!=cane::net::LifeState::Alive)continue;
+        button->launchOwners.push_back(owner);
+        if (!cane::coop::onlineBeginButtonLaunch(button,actor)) continue;
+        cane::coop::PlayerContext scope(actor);
+        cane::coop::recordOnlineContact(button,actor,"button-trigger");
+        HandleLoSpliceEvent(button,2,0,nullptr);
+    }
+    button->pressOwners.clear();
+}
+}
+void RequestPersonalButtonLaunch(BUTTON* button,uint32_t owner) {
+    auto* actor=cane::coop::playerAvatar(owner);
+    if(!actor)return;
+    button->pressOwners.push_back({owner,cane::coop::playerCallbackLifetime(owner)});
+    cane::coop::PlayerContext scope(actor);
+    if(button->btn.buttons==BUTTONS_Pushed)LaunchButtonOwners(button);
+    else TriggerBtn(&button->btn,0,0);
+}
+bool ReadPersonalButtonLaunch(BUTTON* button,glm::vec3& target,float& angle,float& steer) {
+    return ReadLaunchButton(button,target,angle,steer);
+}
+#endif
 
 void UpdateButton(BUTTON* pbutton, float dt)
 {
     UpdateSo(pbutton, dt);
 
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) CaptureButtonOwners(pbutton);
+    auto* initiator = pbutton->pressOwners.empty() ? nullptr : cane::coop::playerAvatar(pbutton->pressOwners.front().first);
+    cane::coop::PlayerContext buttonOwner(initiator);
+#endif
     BUTTONS buttons = pbutton->btn.buttons;
 
     switch (buttons)
@@ -576,6 +750,10 @@ void UpdateButton(BUTTON* pbutton, float dt)
         }
 
         case BUTTONS_Pushed:
+#ifdef CANE_MULTIPLAYER
+        if(cane::coop::playersActive() && !pbutton->pressOwners.empty() && PersonalLaunchButton(pbutton))
+            LaunchButtonOwners(pbutton);
+#endif
         if (g_pjt != nullptr && g_pjt->jts == JTS_Hang && g_pjt->phndCur == pbutton->phndSwitchHook)
             pbutton->btn.tButtons = g_clock.t;
 
@@ -804,6 +982,12 @@ void TriggerRsmg(SW* psw, int crsmg, RSMG* arsmg, LO* ploContext, int fTrigger)
 
         if (found != 1)
             return;
+#ifdef CANE_MULTIPLAYER
+        // A button pressed in a player's callback drives that player's
+        // avatar where it names the authored Sly (the host's avatar).
+        if (cane::coop::onlineHost())
+            ploRoot = cane::coop::ownedScriptReference(ploRoot);
+#endif
 
         SMA* psma = PsmaFindAlo((ALO*)ploRoot, prsmg->oidSM);
 
@@ -830,6 +1014,13 @@ void RunBtnAsegs(BTN* pbtn, IASH asht, int fSeekToEnd, int fChkTrigger)
         {
             paloRoot = (ALO*)PloFindSwNearest(pbtn->paloOwner->psw, (OID)paseg->oidRoot, pbtn->paloOwner);
         }
+#ifdef CANE_MULTIPLAYER
+        // A volume's clip rooted on the authored Sly (a walk to the lock
+        // door, a hands-off approach) plays on the player whose contact or
+        // press triggered it (the callback scope), not on the host's avatar.
+        if (paloRoot && cane::coop::onlineHost())
+            paloRoot = static_cast<ALO*>(cane::coop::ownedScriptReference(paloRoot));
+#endif
 
         if (fSeekToEnd && paseg->segrpt == SEGRPT_Once)
             PasegaEnsureAseg(paseg, paloRoot, SEEK_End, 0.0f, 0.0f, 0);
@@ -845,6 +1036,10 @@ void RunBtnAsegs(BTN* pbtn, IASH asht, int fSeekToEnd, int fChkTrigger)
     TriggerRsmg(pbtn->paloOwner->psw, pbtn->crsmg, pbtn->arsmg, (LO*)pbtn->paloOwner, asht == IASH_On);
 
     if (pbtn->oidDialog != OID_Nil && !fChkTrigger
+#ifdef CANE_MULTIPLAYER
+        && !(cane::coop::onlineEngineActive() && cane::coop::playersActive() && FIsBasicDerivedFrom(pbtn->paloOwner,CID_VOLBTN) &&
+             static_cast<VOLBTN*>(pbtn->paloOwner)->fPpoPush)
+#endif
         )
     {
         DIALOG* pdialog = (DIALOG*)PloFindSwNearest(pbtn->paloOwner->psw, (OID)pbtn->oidDialog, (LO*)pbtn->paloOwner);
@@ -861,6 +1056,13 @@ void TriggerBtn(BTN* pbtn, int fSeekToEnd, int fChkTrigger)
     if (fChkTrigger)
         HandleLoSpliceEvent(pbtn->paloOwner, 22, 0, nullptr);
     else {
+#ifdef CANE_MULTIPLAYER
+        auto* button = FIsBasicDerivedFrom(pbtn->paloOwner, CID_BUTTON) ? static_cast<BUTTON*>(pbtn->paloOwner) : nullptr;
+        if (button && !button->pressOwners.empty() && PersonalLaunchButton(button)) {
+            button->launchOwners.clear();
+            LaunchButtonOwners(button);
+        } else
+#endif
         HandleLoSpliceEvent(pbtn->paloOwner, 2, 0, nullptr);
     }
 
@@ -1058,6 +1260,36 @@ void UpdateVolbtn(VOLBTN* pvolbtn, float dt)
 
     UpdateSo(pvolbtn, dt);
 
+#ifdef CANE_MULTIPLAYER
+    const bool cooperative=pvolbtn->fPpoPush && cane::coop::playersActive() && cane::coop::onlineEngineActive() && !cane::coop::onlineReplicaActive();
+    // A staged passenger is not an interaction. Walking entrances still need
+    // the leader's authored door switches; delayed followers never activate
+    // them, and van staging still suppresses its return-to-van area.
+    std::vector<PO*> participants;
+    if (cooperative) {
+        if (cane::coop::onlineEntranceActive()) {
+            auto* leader=cane::coop::onlineEntranceTriggerActor();
+            if (!leader) return;
+            participants.push_back(leader);
+        } else participants=cane::coop::livingAvatars(pvolbtn->psw);
+    }
+    PO* initiator=nullptr;
+    if (cooperative) {
+        // Observe authored sphere/BSP membership even while the shared button
+        // is pushed or awaiting reset; per-player replay availability must
+        // expire when its owner leaves, independently of a party callback.
+        std::vector<PO*> inside;
+        for (auto* actor:participants) {
+            if (pvolbtn->btn.buttons!=BUTTONS_NoContact && pvolbtn->btn.buttons!=BUTTONS_Contact &&
+                pvolbtn->btn.buttons!=BUTTONS_Pushed) break;
+            auto position=actor->xf.posWorld;
+            if ((pvolbtn->fSphere && glm::length(position-pvolbtn->xf.posWorld)<pvolbtn->sRadiusSelf) ||
+                (!pvolbtn->bspc.absp.empty() && PbspPointInBspQuick(&position,pvolbtn->bspc.absp.data()))) inside.push_back(actor);
+        }
+        initiator=cane::coop::onlineVolumeContacts(pvolbtn,inside);
+    }
+    cane::coop::PlayerContext scope(initiator);
+#endif
 
     BUTTONS buttons = pvolbtn->btn.buttons;
 
@@ -1084,6 +1316,13 @@ void UpdateVolbtn(VOLBTN* pvolbtn, float dt)
 
     if (pvolbtn->fPpoPush)
     {
+#ifdef CANE_MULTIPLAYER
+        if (cooperative) {
+            if (participants.size()>std::size(pvolbtn->aploPush)) throw std::runtime_error("Too many owned volume participants");
+            pvolbtn->cploPush=int(participants.size());
+            for (size_t i=0;i<participants.size();++i) pvolbtn->aploPush[i]=participants[i];
+        } else
+#endif
         {
         PO* ppoPush = PpoCur();
 
@@ -1097,8 +1336,31 @@ void UpdateVolbtn(VOLBTN* pvolbtn, float dt)
     }
     }
 
+#ifdef CANE_MULTIPLAYER
+    // Target-area volumes author an explicit list of Sly plus rats rather
+    // than fPpoPush. Expand only playable entries, retaining the rats and
+    // other authored targets; otherwise a guest never enters their list.
+    if (!pvolbtn->fPpoPush && cane::coop::onlineEngineActive() && !cane::coop::onlineReplicaActive()) {
+        std::vector<LO*> targets;
+        for (int i=0;i<pvolbtn->cploPush;++i) {
+            auto* target=pvolbtn->aploPush[i];
+            if (!FIsBasicDerivedFrom(target,CID_PO) || !cane::coop::registeredPlayerAvatar(static_cast<PO*>(target)))
+                targets.push_back(target);
+        }
+        for (auto* avatar:cane::coop::livingAvatars(pvolbtn->psw))
+            for (int i=0;i<pvolbtn->coidPush;++i)
+                if (FMatchesLoName(avatar,pvolbtn->aoidPush[i])) {targets.push_back(avatar);break;}
+        if (targets.size()>std::size(pvolbtn->aploPush))
+            throw std::runtime_error("Too many authored volume targets");
+        pvolbtn->cploPush=int(targets.size());
+        std::copy(targets.begin(),targets.end(),pvolbtn->aploPush);
+    }
+#endif
 
     int cploPushWithin = 0;
+#ifdef CANE_MULTIPLAYER
+    PO* ppoReached = nullptr;
+#endif
 
     for (int iplo = 0; iplo < pvolbtn->cploPush; ++iplo)
     {
@@ -1155,11 +1417,22 @@ void UpdateVolbtn(VOLBTN* pvolbtn, float dt)
             continue;
 
         buttons = BUTTONS_Contact;
+#ifdef CANE_MULTIPLAYER
+        if (!ppoReached && FIsBasicDerivedFrom(ploPush, CID_PO) && cane::coop::registeredPlayerAvatar(static_cast<PO*>(ploPush)))
+            ppoReached = static_cast<PO*>(ploPush);
+#endif
 
         if (pvolbtn->fSendChangeEvents && FIsLoInWorld(ploPush))
             aploPushWithin[cploPushWithin++] = ploPush;
     }
 
+#ifdef CANE_MULTIPLAYER
+    // An explicit-target volume (Sly plus authored targets) reached by a
+    // player runs its push and change scripts in that player's callback, as a
+    // cooperative volume does: a lock, cutscene or warp it starts is theirs.
+    cane::coop::PlayerContext reachedScope(!cooperative && cane::coop::onlineEngineActive() &&
+        !cane::coop::onlineReplicaActive() && !cane::coop::scopedPlayerId() ? ppoReached : nullptr);
+#endif
     if (pvolbtn->fSendChangeEvents)
     {
         bool fChanged = pvolbtn->cploPushWithin != cploPushWithin;

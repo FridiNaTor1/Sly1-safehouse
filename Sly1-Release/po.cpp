@@ -1,3 +1,8 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "network/lifecycle.h"
+#endif
 #include "po.h"
 #include "binoc.h"
 #include "match.h"
@@ -116,6 +121,9 @@ void MakePoActive(PO* ppo)
 
 int FInvulnerablePo(PO* ppo)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineSpawnProtected(ppo)) return 1;
+#endif
 	return (g_grfcht & 1U) != 0 || FSwHandsOff(ppo->psw);
 }
 
@@ -125,6 +133,9 @@ PO* PpoCur()
 	// (local co-op: while another player's Sly moves, it is the player: safehouse/coop.h)
 	if (PO* ppoCoop = PpoShCoopOverride())
 		return ppoCoop;
+#endif
+#ifdef CANE_MULTIPLAYER
+    if (auto* actor = cane::coop::controlledActor()) return actor;
 #endif
 	if (-1 < g_ippoCur) {
 		return g_appo[g_ippoCur];
@@ -226,6 +237,9 @@ void SwitchToIppo(int ippo)
 	if (FShCoopSwitchToPo(ippo >= 0 && ippo < g_cppo ? g_appo[ippo] : nullptr))
 		return;
 #endif
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::requestOnlinePlayable(ippo>=0 && ippo<g_cppo ? g_appo[ippo] : nullptr)) return;
+#endif
 	if (ippo == g_ippoCur)
 		return;
 
@@ -265,6 +279,11 @@ void SwitchToPo(PO* ppo)
 #if defined(CANE_SAFEHOUSE)
 	if (FShCoopSwitchToPo(ppo))
 		return;
+#endif
+#ifdef CANE_MULTIPLAYER
+    // Parked owned banks are absent from the legacy active-PO array. Resolve
+    // the actual authored request before translating it to an array index.
+    if (cane::coop::requestOnlinePlayable(ppo)) return;
 #endif
 	int ippo = IppoFindPo(ppo);
 	SwitchToIppo(ippo);
@@ -370,6 +389,9 @@ void GetJthsCurrentPo(PO* ppo, JTHS* pjths)
 
 void PlayPoDialog(PO* ppo, DIALOG* pdialog)
 {
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::startOnlineDialogue(pdialog, ppo)) return;
+#endif
 	g_binoc.pdialogPlaying = pdialog;
 	PushUiActiveBlot(&g_ui, (BLOT*)&g_binoc);
 }
@@ -378,6 +400,9 @@ void HandleDialogButtons(JOY* pjoy)
 {
 	if (pjoy == nullptr)
 		return;
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::onlineDialogueButtons(pjoy)) return;
+#endif
 
 	if (FActiveCplcy(&g_pcm->cpman))
 		return;
@@ -445,6 +470,9 @@ void UpdatePo(PO* ppo, float dt)
 
 void UsePoCharm(PO* ppo)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext playerContext(ppo);
+#endif
 	if (g_fInfiniteCharms == 0 && (g_grfcht & 2U) == 0)
 		g_pgsCur->ccharm = std::max(g_pgsCur->ccharm - 1, 0);
 

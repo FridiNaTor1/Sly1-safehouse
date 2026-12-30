@@ -11,7 +11,11 @@
 #include "blip.h"
 
 constexpr int AXIS_COUNT = 3;
+#ifdef CANE_MULTIPLAYER
+constexpr int MAX_ROOT_OBJECTS = 1024;   // (every player's own actors, converted maps)
+#else
 constexpr int MAX_ROOT_OBJECTS = 256;
+#endif
 constexpr int BOUNDS_PER_OBJECT = 2;
 constexpr int BOUNDS_PER_AXIS = MAX_ROOT_OBJECTS * BOUNDS_PER_OBJECT;
 constexpr int MAX_OXA = MAX_ROOT_OBJECTS;
@@ -237,6 +241,11 @@ void PostSwCallback(SW* psw, PFNMQ pfnmq, void* pvContext, MSGID msgid, std::sha
 void ClearSwCallbacks(SW* psw, int grfcmq, PFNMQ pfnmq, void* pvContext, MSGID msgid, std::shared_ptr<CPair> pvCallback);
 void ProcessSwCallbacks(SW* psw);
 void ProcessSwSpliceScheduledCallbacks(SW* psw, float dt);
+#ifdef CANE_MULTIPLAYER
+// A scheduled script callback runs in the callback scope that scheduled it
+// (the player whose action started the script), as queued callbacks do.
+void RecordSwScheduledCallbackInitiator(const std::shared_ptr<CPair>& pcallback);
+#endif
 void AddSwProxySource(SW* psw, LO* ploProxySource, int cploClone);
 // Returns SW proxy source LO based of proxy source index
 LO*  PloGetSwProxySource(SW* psw, int ipsl);

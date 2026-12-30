@@ -135,6 +135,9 @@ struct AMB
     float tNext;
     LM lmRepeat;
     LM lmRepDist;
+#ifdef CANE_MULTIPLAYER
+    uint32_t networkSoundId = 0;
+#endif
 };
 struct SFX
 {
@@ -515,6 +518,71 @@ bool FMusicSequencerPaused();
 void PreloadVag(const char* filename, double offsetSeconds = 0);
 void PreloadVag(const std::filesystem::path& path);
 void PreloadVagFileName(const char* fileName, double offsetSeconds = 0);
+#ifdef CANE_MULTIPLAYER
+// Prepared PCM owns its bytes without creating or replacing a playback voice.
+struct VagPcmData
+{
+    SoundWaveFormat format{};
+    std::vector<uint8_t> pcm;
+};
+bool LoadVagPcmFile(const std::filesystem::path& path, VagPcmData& data);
+struct VagPreparationStatus {
+    bool active=false, ready=false, failed=false;
+    size_t files=0, bytes=0;
+    double seconds=0;
+    std::string error;
+};
+// These entry points run on the world owner thread. Requests are copied before
+// returning; the background worker never retains a DIALOG or world pointer.
+void BeginVagPreparation(uint64_t generation, uint64_t instance,
+    const std::vector<const char*>& fileNames);
+VagPreparationStatus PollVagPreparation(uint64_t generation, uint64_t instance);
+void CancelVagPreparation();
+// Reuse an already completed batch without replacing its scene ownership.
+bool PreparedVagAvailable(const std::vector<const char*>& fileNames);
+// Independent positional speech for game modes; it never replaces dialogue
+// or music playback. Only extracted game audio is passed to this interface.
+bool PlaySpatialGameWave(const std::filesystem::path& path,const glm::vec3& position);
+void PreloadVagPcm(VagPcmData data, const std::filesystem::path& path, double position = 0);
+double VagPlaybackPosition();
+struct VagPlaybackInfo { bool loaded=false,started=false,paused=false;double position=0; };
+VagPlaybackInfo GetVagPlaybackInfo();
+struct MusicSegmentPlaybackInfo {
+    uint32_t id=0,handle=0,tempo=0;
+    int32_t ppq=0;
+    int ticksLeft=0,repeatsRemaining=0;
+    int64_t beginOffset=-1,cursorOffset=-1,endOffset=-1;
+    double tickError=0;
+    bool complete=false,needDelta=false;
+    std::array<uint8_t,16> programs{};
+    std::array<bool,16> muted{};
+};
+struct MusicPlaybackInfo {
+    int song=-1;
+    bool playing=false,paused=false,backendAvailable=false;
+    MusicState streamState=MusicState::None;
+    size_t voices=0,sequenceBytes=0,programCount=0,segmentCount=0,activeCount=0,queuedCount=0;
+    uint64_t samples=0;
+    std::string bankFilename;
+    // Native has 16 live registers and a separate 16-value API cache.
+    std::array<uint8_t,16> registers{},cachedRegisters{};
+    uint8_t excitement=0;
+    double tickAccumulator=0,lastUpdateAgeSeconds=0;
+    std::vector<MusicSegmentPlaybackInfo> active;
+    std::vector<uint32_t> queued;
+};
+MusicPlaybackInfo GetMusicPlaybackInfo();
+// Cheap gameplay control capture; no diagnostic vectors or sequencer state.
+struct MusicExcitementInfo {
+    int bank=-1;
+    uint8_t excitement=20;
+    bool ready=false,shared=false;
+};
+MusicExcitementInfo GetMusicExcitementInfo();
+bool ApplySharedMusicExcitement(uint32_t bank,uint8_t excitement);
+void ClearSharedMusicExcitement();
+bool SeekVagPlayback(double position);
+#endif
 void PushSwReverb(SW* psw, REVERBK rvrbk, int depth);
 void PopSwReverb(SW* psw);
 void PlayCommentaryAudio(char* audioFileLocation);

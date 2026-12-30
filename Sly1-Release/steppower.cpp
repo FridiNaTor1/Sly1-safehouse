@@ -1,6 +1,10 @@
 #include "steppower.h"
 #include "jt.h"
 #include "credit.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/players.h"
+#endif
 #include "decoy.h"
 #include "stepguard.h"
 #include "binoc.h"
@@ -33,6 +37,45 @@ const char* PowerUpName(FSP fsp)
 }
 }
 
+#ifdef CANE_MULTIPLAYER
+// Every participant shares one world clock. The host combines all living
+// players' clock power-ups (slow-down outranks speed-up; the strongest of
+// each applies) instead of the last updated player overwriting it. Replicas
+// receive the host's rate with the world state and never write it here.
+static bool FSharedClock()
+{
+    return cane::coop::onlineReplicaActive() || cane::coop::playersActive();
+}
+
+static bool FSharedClockPowerUp(SW* psw)
+{
+    if (cane::coop::onlineReplicaActive())
+        return true;
+    if (!cane::coop::playersActive())
+        return false;
+    if (psw == nullptr)
+        return true;
+
+    bool fSlow = false;
+    float uFast = 0.0f;
+    for (auto* actor : cane::coop::livingAvatars(psw))
+    {
+        if (!FIsBasicDerivedFrom(actor, CID_JT))
+            continue;
+        const JT* pjt = static_cast<JT*>(actor);
+        fSlow |= pjt->fSlowDownClock != 0;
+        uFast = std::max(uFast, pjt->uSpeedUpClock);
+    }
+    g_rtClockPowerUp = fSlow ? RT_JtClockSlowDown : 1.0f + uFast * (RT_JtClockSpeedUp - 1.0f);
+    return true;
+}
+
+// Whether this player's own clock power-up is still active.
+static bool FJtClockPowerUpIdle(JT* pjt)
+{
+    return pjt->fSlowDownClock == 0 && FFloatsNear(pjt->uSpeedUpClock, 0.0f, 0.0001f);
+}
+#endif
 
 void SetFsp(FSP fsp)
 {
@@ -49,6 +92,15 @@ void SetFsp(FSP fsp)
                 FadeAloOut(g_pjt->pmine, 0.5f);
         }
 
+#ifdef CANE_MULTIPLAYER
+        // Leaving a clock power-up ends only this player's contribution.
+        if (FSharedClock())
+        {
+            g_pjt->fSlowDownClock = 0;
+            g_pjt->uSpeedUpClock = 0.0f;
+        }
+        if (!FSharedClockPowerUp(g_pjt->psw))
+#endif
         g_rtClockPowerUp = 1.0f;
 
         if (g_pjt->pdecoy != nullptr && FIsLoInWorld(g_pjt->pdecoy))
@@ -66,6 +118,15 @@ void SetFsp(FSP fsp)
     if (static_cast<unsigned int>(fsp) >= 7)
         return;
 
+#ifdef CANE_MULTIPLAYER
+    // Each player's selection is their own: another player's change is
+    // remembered in their scope but never announced on this machine's HUD.
+    if (!cane::coop::localPlayerScope())
+    {
+        g_pgsCur->nPowerupLast = fsp;
+        return;
+    }
+#endif
 
     const bool fCurrentPlayer = g_pjt != nullptr && g_pjt == PpoCur();
     const float dtVisible = fCurrentPlayer ? 3.0f : 8.0f;
@@ -104,6 +165,14 @@ void UpdateJtActivePowerUp(JT* pjt, JOY* pjoy)
 
         case FSP_SlowDownClock:
         case FSP_SpeedUpClock:
+#ifdef CANE_MULTIPLAYER
+        // Another player's clock power-up must not lock this selection.
+        if (FSharedClock())
+        {
+            fCanRotatePowerUp = FJtClockPowerUpIdle(pjt);
+            break;
+        }
+#endif
         fCanRotatePowerUp = FFloatsNear(g_rtClockPowerUp, 1.0f, 0.0001f);
         break;
 
@@ -173,6 +242,10 @@ void UpdateJtActivePowerUp(JT* pjt, JOY* pjoy)
                 pjt->fSlowDownClock = (GetAvailableVaultFlags() & 0x1000) != 0;
             }
 
+#ifdef CANE_MULTIPLAYER
+            if (FSharedClockPowerUp(pjt->psw))
+                break;
+#endif
             g_rtClockPowerUp = pjt->fSlowDownClock != 0 ? RT_JtClockSlowDown : 1.0f;
             break;
         }
@@ -204,6 +277,10 @@ void UpdateJtActivePowerUp(JT* pjt, JOY* pjoy)
         else
             pjt->uSpeedUpClock = 1.0f;
 
+#ifdef CANE_MULTIPLAYER
+        if (FSharedClockPowerUp(pjt->psw))
+            break;
+#endif
         g_rtClockPowerUp = 1.0f + pjt->uSpeedUpClock * (RT_JtClockSpeedUp - 1.0f);
         break;
 
@@ -230,6 +307,10 @@ void UpdateJtActivePowerUp(JT* pjt, JOY* pjoy)
         break;
     }
 
+#ifdef CANE_MULTIPLAYER
+    // A departed, dead or reselected player's clock effect expires here.
+    FSharedClockPowerUp(pjt->psw);
+#endif
 }
 
 int IRotatePowerUp(JOY* pjoy, int iCur, int iMax, GRFVAULT* mpigrfvault)
@@ -264,6 +345,17 @@ int IRotatePowerUp(JOY* pjoy, int iCur, int iMax, GRFVAULT* mpigrfvault)
 
 bool FJtStunActive(SW* psw)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive())
+    {
+        for (auto* actor : cane::coop::livingAvatars(psw))
+            if (FIsBasicDerivedFrom(actor, CID_JT) &&
+                actor->pvtpo->pfnJthsCurrentPo(actor) != JTHS_Dead &&
+                static_cast<JT*>(actor)->fStun != 0)
+                return true;
+        return false;
+    }
+#endif
     return g_pjt != nullptr && g_pjt->fStun != 0;
 }
 
@@ -274,6 +366,12 @@ void SetJtStun(JT* pjt, int fStun)
 
     pjt->fStun = fStun;
     pjt->tStun = g_clock.t;
+#ifdef CANE_MULTIPLAYER
+    // Replicas receive guard animation speed from the host's world view.
+    if (cane::coop::onlineReplicaActive()) return;
+    const bool shared = cane::coop::playersActive();
+    if (shared) fStun = FJtStunActive(pjt->psw);
+#endif
     STEPGUARD* apstepguard[256];
     const int cstepguard = CploFindSwObjectsByClass(pjt->psw, 261, CID_STEPGUARD, nullptr, 256, reinterpret_cast<LO**>(apstepguard));
     const float svtLocal = fStun != 0 ? 0.0f : 1.0f;
@@ -284,6 +382,12 @@ void SetJtStun(JT* pjt, int fStun)
 
         if (pstepguard->pasegaSgs != nullptr)
         {
+#ifdef CANE_MULTIPLAYER
+            // A second cast and the first cast's expiry leave the existing
+            // frozen pose alone. Only the final expiry resumes the clip.
+            if (shared && (pstepguard->pasegaSgs->svtLocal == 0.0f) == (fStun != 0))
+                continue;
+#endif
             SeekAsega(pstepguard->pasegaSgs, SEEK_Start, 0.0f, svtLocal);
     }
     }

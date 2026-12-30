@@ -3,6 +3,10 @@
 #include "expl.h"
 #include "Input.h"
 #include "hide.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#endif
 
 DART* NewDart()
 {
@@ -161,6 +165,10 @@ void UpdateDart(DART* pdart, float dt)
         case DARTS_Stuck:
         {
         bool protectedBarrel=g_pjt && pdart->paloParent==(ALO*)g_pjt->phbsk;
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive()) protectedBarrel=pdart->paloParent &&
+            FIsBasicDerivedFrom(pdart->paloParent,CID_HBSK) && static_cast<HBSK*>(pdart->paloParent)->hbsks==HBSKS_InUse;
+#endif
         if (g_clock.t - pdart->tDarts > pdart->dtMaxStuck && !protectedBarrel)
             SetDartDarts(pdart, DARTS_Fading);
         break;
@@ -215,6 +223,9 @@ void UpdateDartAirborne(DART* pdart, float dt)
 
     if (psoTouch == nullptr) {
         auto* targetSly=g_pjt;
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive()) targetSly=cane::coop::playerActor(cane::coop::playerOwner(pdart->paloTarget));
+#endif
         if (targetSly != nullptr && targetSly->jts == JTS_Zap) {
             return;
         }
@@ -240,6 +251,10 @@ void UpdateDartAirborne(DART* pdart, float dt)
     bool fImpact = true;
 
     bool playerTouch=psoTouch==(SO*)g_pjt;
+#ifdef CANE_MULTIPLAYER
+    playerTouch=playerTouch || (FIsBasicDerivedFrom(psoTouch,CID_JT) && cane::coop::playerOwner(psoTouch));
+    cane::coop::PlayerContext hitOwner(playerTouch ? psoTouch : nullptr);
+#endif
     if (playerTouch && (g_pjt->jts != JTS_Hide || g_pjt->jthk != JTHK_Basket)) {
         ZPR zpr{};
 

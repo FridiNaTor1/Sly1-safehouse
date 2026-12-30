@@ -6,6 +6,11 @@
 #include "turret.h"
 #include "target.h"
 #include "gui_layout.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/players.h"
+#include "network/lifecycle.h"
+#endif
 
 namespace
 {
@@ -105,6 +110,11 @@ void CloneLgn(LGN* plgn, LGN* plgnBase)
 	// Clone the XP pointer pxpZap
 	plgn->pxpZap = plgnBase->pxpZap;
 	plgn->palo = plgnBase->palo;
+#ifdef CANE_MULTIPLAYER
+	plgn->aimVelocity = {};
+	plgn->aimScreen = {0.f, 0.f, 2000.f};
+	plgn->aimTarget = nullptr;
+#endif
 }
 
 static void PostLgnLoadInitial(LGN* plgn, OID initialState)
@@ -129,6 +139,9 @@ static void PostLgnLoadInitial(LGN* plgn, OID initialState)
 
 	plgn->tBalance = 3.4028235E+38;
 
+#ifdef CANE_MULTIPLAYER
+	if (!cane::coop::playersActive())
+#endif
 	g_lgnr.uAlpha = 0;
 	g_lgnr.pshd = PshdFindShader((OID)874);
 }
@@ -200,7 +213,23 @@ void UpdateLgnActive(LGN* plgn, JOY* pjoy, float dt)
 
 	JOY* pjoyAim = plgn->lgns == LGNS_Zap ? &g_joyZero : pjoy;
 	LGNR* reticle = &g_lgnr;
+#ifdef CANE_MULTIPLAYER
+	LGNR personal{};
+	if (cane::coop::playerOwner(plgn)) {
+		personal.vScreen = plgn->aimVelocity;
+		personal.posScreen = plgn->aimScreen;
+		personal.ptargetCur = plgn->aimTarget;
+		reticle = &personal;
+	}
+#endif
 	UpdateLgnrAim(reticle, pjoyAim);
+#ifdef CANE_MULTIPLAYER
+	if (reticle == &personal) {
+		plgn->aimVelocity = personal.vScreen;
+		plgn->aimScreen = personal.posScreen;
+		plgn->aimTarget = personal.ptargetCur;
+	}
+#endif
 
 	glm::mat3 matPlatform;
 	matPlatform[2] = glm::normalize(glm::vec3(plgn->xf.matWorld[2]));
@@ -334,6 +363,18 @@ void UpdateLgnXfWorld(LGN* plgn)
 void OnLgnActive(LGN* plgn, int fActive)
 {
 	OnSuvActive(plgn, fActive);
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::playerOwner(plgn)) {
+		if (fActive) {
+			plgn->aimVelocity = {};
+			plgn->aimScreen = {0.f, 0.f, 2000.f};
+			plgn->aimTarget = nullptr;
+		} else plgn->fFlash = 0;
+		// configureLocalPlayable selects the viewing player's reticle. Removing
+		// another actor must not hide or reset this viewport's aiming overlay.
+		return;
+	}
+#endif
 
 	if (fActive == 0) 
 	{
@@ -387,6 +428,9 @@ void GetLgnCpdefi(LGN* plgn, float dt, CPDEFI* pcpdefi)
 
 int FInvulnerableLgn(LGN* plgn)
 {
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::onlineSpawnProtected(plgn)) return 1;
+#endif
 	if (plgn->lgns != LGNS_Active)
 		return 1;
 
@@ -426,6 +470,12 @@ void ApplyLgnThrow(LGN* plgn, STEP* pstep)
 
 int FTakeLgnDamage(LGN* plgn, ZPR* pzpr)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive()) return 0;
+	cane::coop::PlayerContext owner(plgn);
+	if (pzpr->ploSource && FIsBasicDerivedFrom(pzpr->ploSource, CID_ALO) &&
+		cane::coop::teammates(plgn, static_cast<ALO*>(pzpr->ploSource))) return 0;
+#endif
 	if (plgn->pvtlgn->pfnFInvulnerableLgn(plgn))
 		return 0;
 
@@ -434,6 +484,11 @@ int FTakeLgnDamage(LGN* plgn, ZPR* pzpr)
 
 	plgn->tFlash = g_clock.t;
 
+#ifdef CANE_MULTIPLAYER
+	// The offline ejection changes the global playable actor. A fatal personal
+	// hit belongs to the shared lifecycle, retaining everyone else's avatar.
+	if (!FCharmAvailable() && cane::coop::reportOnlineDeath(plgn)) return 1;
+#endif
 	if (!FCharmAvailable() && g_pjt != nullptr) {
 		if (g_pjt->pvtlo->pfnAddLo != nullptr)
 			g_pjt->pvtlo->pfnAddLo(g_pjt);
@@ -458,6 +513,10 @@ int FTakeLgnDamage(LGN* plgn, ZPR* pzpr)
 	else {
 		SetLgnLgns(plgn, LGNS_Zap);
 	}
+#ifdef CANE_MULTIPLAYER
+	// The host's zap stands; the owner adopts it.
+	cane::coop::recordHostAvatarChange(pzpr->ploSource, plgn);
+#endif
 
 	struct 
 	{
@@ -508,6 +567,9 @@ void* GetLgnLgns(LGN* plgn)
 
 void SetLgnLgns(LGN* plgn, LGNS lgns)
 {
+#ifdef CANE_MULTIPLAYER
+	if (lgns == LGNS_Dead && cane::coop::reportOnlineDeath(plgn)) return;
+#endif
 	constexpr OID OID_StateLgnPassive = static_cast<OID>(862);
 	constexpr OID OID_StateLgnActive = static_cast<OID>(863);
 	constexpr OID OID_StateLgnZap = static_cast<OID>(865);

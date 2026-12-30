@@ -4,6 +4,19 @@
 #include "dart.h"
 #include "bbmark.h"
 #include <cstdio>
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "network/barrel_ownership.h"
+namespace {
+JT* HbskParentCarrier(HBSK* barrel) {
+    // Native entry parents the HBSK directly to JT, and exit unparents it.
+    // An ordinary authored platform parent is not a player reservation.
+    return barrel->paloParent && FIsBasicDerivedFrom(barrel->paloParent,CID_JT) ?
+        static_cast<JT*>(barrel->paloParent) : nullptr;
+}
+}
+#endif
 
 void StartupHide()
 {
@@ -99,6 +112,9 @@ void CloneHbsk(HBSK* phbsk, HBSK* phbskBase)
 	DLE dleHbsk = phbsk->dleHbsk;
 
 	CloneSo(phbsk, phbskBase);
+#ifdef CANE_MULTIPLAYER
+    phbsk->occupant = nullptr;
+#endif
 
 	phbsk->hbsks = phbskBase->hbsks;
 	phbsk->tHbsks = phbskBase->tHbsks;
@@ -112,6 +128,12 @@ void CloneHbsk(HBSK* phbsk, HBSK* phbskBase)
 
 int FIgnoreHbskIntersection(HBSK* phbsk, JT* psoOther)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive() && FIsBasicDerivedFrom(psoOther,CID_JT)) {
+        if (phbsk->occupant == psoOther) return 1;
+        if (phbsk->occupant) return 0;
+    }
+#endif
 	if (psoOther == g_pjt && phbsk == psoOther->phbsk)
 		return 1;
 
@@ -134,6 +156,18 @@ void SetHbskHbsks(HBSK* phbsk, HBSKS hbsks)
 {
     if (!phbsk) return;
     bool releaseCarriedReplica=false;
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        if (hbsks == HBSKS_InUse && !FReserveHbsk(phbsk,g_pjt)) return;
+        // An old exit/death callback cannot detach someone else's barrel.
+        if (hbsks == HBSKS_Available &&
+            !cane::coop::canReceiveBarrel(g_pjt,phbsk->occupant,HbskParentCarrier(phbsk))) return;
+        // Received graph membership does not run authored state callbacks.
+        // A native owner can therefore leave a carried replica whose numeric
+        // HBSKS is still Available. Perform the real native detach once.
+        releaseCarriedReplica=hbsks==HBSKS_Available && HbskParentCarrier(phbsk)==g_pjt && g_pjt;
+    }
+#endif
 	if (phbsk->hbsks == hbsks && !releaseCarriedReplica)
 		return;
 
@@ -165,8 +199,59 @@ void SetHbskHbsks(HBSK* phbsk, HBSKS hbsks)
 
 	phbsk->hbsks = hbsks;
 	phbsk->tHbsks = g_clock.t;
+#ifdef CANE_MULTIPLAYER
+    if (hbsks == HBSKS_Available) phbsk->occupant = nullptr;
+#endif
 }
 
+#ifdef CANE_MULTIPLAYER
+bool FCanUseHbsk(HBSK* barrel, JT* player)
+{
+    return barrel && player && FIsLoInWorld(barrel) && !barrel->fHidden &&
+        cane::coop::canReceiveBarrel(player,barrel->occupant,HbskParentCarrier(barrel)) &&
+        (barrel->hbsks != HBSKS_InUse || barrel->paloParent == player);
+}
+bool FReserveHbsk(HBSK* barrel, JT* player)
+{
+    if (!FCanUseHbsk(barrel,player)) return false;
+    barrel->occupant = player;
+    return true;
+}
+void ReleasePlayerHbsk(JT* player)
+{
+    if (!player) return;
+    // Scan the small barrel list as death/reset can clear phbsk first.
+    std::vector<HBSK*> owned;
+    for (auto* barrel=g_dlHbsk.phbskFirst;barrel;barrel=barrel->dleHbsk.phbskNext)
+        if(barrel->occupant==player) owned.push_back(barrel);
+    for(auto* barrel:owned) {
+        cane::coop::PlayerContext owner(player);
+        if(barrel->hbsks==HBSKS_InUse && player->phbsk==barrel &&
+            player->jts==JTS_Hide && player->jthk==JTHK_Basket)
+            SetJtJts(player,JTS_Stand,JTBS_Nil);
+        SetHbskHbsks(barrel,HBSKS_Available);
+        barrel->occupant = nullptr;
+        if(player->phbsk==barrel) {
+            player->phbsk=nullptr;
+            RecalcSwOxfFilterForObject(barrel->psw,barrel);
+        }
+    }
+}
+bool FOccupiedBarrelPlayers(SO* first, SO* second)
+{
+    const auto occupied=[](SO* actor) {
+        if (!actor) return false;
+        // Broad-phase filtering tests both roots and physical leaves. A
+        // carried HBSK leaf must receive the same exception as its Sly root.
+        auto* root=actor->paloRoot ? actor->paloRoot : actor;
+        if (!FIsBasicDerivedFrom(root,CID_JT)) return false;
+        const auto* sly=static_cast<JT*>(root);
+        return sly->jts==JTS_Hide && sly->jthk==JTHK_Basket && sly->phbsk &&
+            sly->phbsk->paloParent==sly;
+    };
+    return occupied(first) || occupied(second);
+}
+#endif
 
 int CdartStuckHbsk(HBSK* phbsk)
 {

@@ -1,4 +1,7 @@
 #include "steprun.h"
+#ifdef CANE_MULTIPLAYER
+#include "platform/movement_math.h"   // (what a guest computes ahead must be bit for bit what the game does)
+#endif
 #include "acpbl.h"
 #include "acrbl.h"
 
@@ -117,6 +120,12 @@ void CalculateBlrunV(int cblrun, const BLRUN* ablrun, const MRSG* pmrsgBlend, gl
         return;
     }
 
+#ifdef CANE_MULTIPLAYER
+    *pv = cane::movement::runVelocity(unsigned(std::max(cblrun, 0)), pmrsgBlend->dt, [&](unsigned i) {
+        const BLRUN& blrun = ablrun[i];
+        return cane::movement::RunSample{ blrun.paseg != nullptr, blrun.u, blrun.mpfootsmrsgLeft[0].dt, blrun.v };
+    });
+#else
     for (int iblrun = 0; iblrun < cblrun; ++iblrun)
     {
         const BLRUN& blrun = ablrun[iblrun];
@@ -132,6 +141,7 @@ void CalculateBlrunV(int cblrun, const BLRUN* ablrun, const MRSG* pmrsgBlend, gl
         const float timeScale = sourceDt / pmrsgBlend->dt;
         *pv += blrun.v * (blrun.u * timeScale);
     }
+#endif
 }
 
 void ProjectStepRunPlant(STEP* pstep, const BLRUN* ablrun, float uPlant, float rJt, int iblrunWalk, int iblrunRun, glm::vec3* pposPlant)

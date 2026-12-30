@@ -2,6 +2,17 @@
 #include "mark.h"
 #include <unordered_set>
 #include <vector>
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/custom_map_runtime.h"
+#include "network/owner_locks.h"
+#include <algorithm>
+#include <array>
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <iostream>
+#endif
 
 void RecalcSwOxfFilterForObject(SW* psw, SO* pso)
 {
@@ -218,6 +229,21 @@ void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
     static thread_local std::unordered_set<const SO*> partners;
     ownedRoots.clear();partners.clear();
     const auto ownedRoot=[](const SO* pso){return std::find(ownedRoots.begin(),ownedRoots.end(),pso)!=ownedRoots.end();};
+#ifdef CANE_MULTIPLAYER
+    if (owned)
+    {
+        for (OXA* poxa = psw->poxaAlloc; poxa != nullptr; poxa = poxa->poxaNext)
+            if (poxa->pso && !cane::coop::customMapImmutableObject(poxa->pso) && owned(poxa->pso))
+                ownedRoots.push_back(poxa->pso);
+        for (SO* pso = psw->dlBusySo.psoFirst; pso != nullptr; pso = pso->dleBusySo.psoNext)
+            if (!ownedRoot(pso) && !cane::coop::customMapImmutableObject(pso) && owned(pso))
+                ownedRoots.push_back(pso);
+        for (SO* pso : ownedRoots)
+            if (pso->poxa)
+                for (OX* pox = pso->poxa->pox; pox != nullptr; pox = pox->poxNext)
+                    partners.insert(pox->psoOther);
+    }
+#endif
 
     for (SO* pso = psw->dlBusySo.psoFirst; pso != nullptr; pso = pso->dleBusySo.psoNext)
     {
@@ -355,9 +381,119 @@ void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
 void RecalcSwXpAll(SW* psw,int fCenterXp)
 {
     bool (*owned)(ALO*)=nullptr;
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlineOwnedSimulationTick() && cane::coop::customMapActive())
+        owned=cane::coop::onlineOwnedMovementActor;
+#endif
     RecalcSwXpAllForOwner(psw,fCenterXp,owned);
 }
 
+#ifdef CANE_MULTIPLAYER
+void CheckOwnedContactPass()
+{
+    struct Check {
+        std::set<ALO*> owners;
+        std::map<SO*,unsigned> internal,adjusted;
+        std::map<std::pair<SO*,SO*>,unsigned> marked;
+    };
+    static thread_local Check* current=nullptr;
+    struct Restore {Check*& slot;Check* before;~Restore(){slot=before;}} restore{current,current};
+    auto require=[](bool value,const char* message){if(!value)throw std::runtime_error(message);};
+    {
+        std::array<SO,4> supports{};
+        supports[0].fLockedAll=supports[2].fLockedAll=1;
+        supports[1].fLockedAll=supports[3].fLockedAll=0;
+        try {
+            cane::coop::OwnedSupportLocks locks;
+            require(!locks.lock(&supports[0],true),"Fixed locked support was needlessly backed up");
+            require(locks.lock(&supports[1],true),"Fixed unlocked support lost its temporary owner-step lock");
+            require(locks.lock(&supports[2],false) && locks.lock(&supports[3],false),
+                "Mutable support lock flags were treated as permanently immutable");
+            require(std::all_of(supports.begin(),supports.end(),[](const SO& actor){return actor.fLockedAll;}),
+                "Owner support lock did not protect every foreign body");
+            throw std::runtime_error("Exercise owner-lock exception unwinding");
+        } catch(const std::runtime_error& error) {
+            require(std::string(error.what())=="Exercise owner-lock exception unwinding",error.what());
+        }
+        require(supports[0].fLockedAll && !supports[1].fLockedAll && supports[2].fLockedAll && !supports[3].fLockedAll,
+            "Owner support lock unwinding changed an exact original flag");
+        {
+            cane::coop::OwnedSupportLocks locks;
+            require(locks.lock(&supports[1],true),"Unlocked fixed support could not be re-locked on a fresh step");
+            locks.restore();locks.restore();
+            require(!supports[1].fLockedAll,"Explicit owner-lock restoration was not idempotent");
+        }
+        std::cout<<"Native owner support locks: immutable/unknown flags, temporary locks and exception restoration passed"<<std::endl;
+    }
+    auto pair=[](SO* a,SO* b){return a<b ? std::pair{a,b} : std::pair{b,a};};
+    unsigned compared=0;
+    for(unsigned ownerIndex:{0u,1u}) {
+        Check check;current=&check;
+        SW world{};std::array<SO,4> roots{};
+        world.aoxa.resize(roots.size());world.aaoxf.resize(MAX_OXA*roots.size());
+        InitDl(&world.dlBusySo,offsetof(SO,dleBusySo));
+        VTSO table=g_vtso;
+        table.pfnAddSoCustomXps=nullptr;
+        table.pfnAddSoXps=[](SO* a,SO* b,int,int,BSP*,BSP*,XP** first) {
+            auto key=a<b ? std::pair{a,b} : std::pair{b,a};++current->marked[key];
+            auto* contact=AllocSwXp(a->psw);
+            contact->xpk=XPK_Internal;contact->sftImpact=0;
+            contact->axpd[0].psoRoot=contact->axpd[0].psoLeaf=a;
+            contact->axpd[1].psoRoot=contact->axpd[1].psoLeaf=b;
+            contact->pxpNext=*first;*first=contact;
+        };
+        table.pfnUpdateSoInternalXps=[](SO* actor){++current->internal[actor];};
+        table.pfnAdjustSoXps=[](SO* actor){++current->adjusted[actor];};
+        for(size_t i=0;i<roots.size();++i) {
+            auto& root=roots[i];root.pvtso=&table;root.psw=&world;root.paloRoot=&root;
+            root.fBusy=root.fSphere=root.fLockedAll=1;root.sRadiusAll=1;
+            root.poxa=&world.aoxa[i];root.poxa->pso=&root;
+            InitDl(&root.dlPhys,offsetof(SO,dlePhys));AppendDlEntry(&root.dlPhys,&root);
+            AppendDlEntry(&world.dlBusySo,&root);
+        }
+        auto* owner=&roots[ownerIndex];auto* support=&roots[1-ownerIndex];
+        check.owners.insert(owner);
+        // The same forced hook-pair masks used by traversal remain present;
+        // filtering does not modify broadphase pair allocation or its mirror.
+        UpdateSwPox(&world,owner->poxa,support->poxa,0x40,0);
+        UpdateSwPox(&world,roots[2].poxa,roots[3].poxa,0x40,0);
+        const auto selected=[](ALO* actor){return current->owners.contains(actor);};
+        support->grfpvaXpValid=7;
+        RecalcSwXpAllForOwner(&world,0,selected);
+        require(check.marked[pair(owner,support)]==1 && check.marked[pair(&roots[2],&roots[3])]==0,
+            "Owner contact filter omitted fixed support or evaluated an unrelated pair");
+        require(check.internal[owner]==1 && check.internal[support]==0 && check.adjusted[owner]==1 &&
+            roots[2].grfpvaXpValid==0 && roots[3].grfpvaXpValid==0,
+            "Owner contact filter changed unrelated internal constraints or their dirty state");
+        auto* ox=PoxFromSoSo(owner,support);
+        require(ox && ox->pxp && ox->poxOther->pxp==ox->pxp,"Owned contact mirror was lost");
+        // A moving support owns the dirty side; owner remains fully valid.
+        support->grfpvaXpValid=0;
+        RecalcSwXpAllForOwner(&world,1,selected);
+        require(check.marked[pair(owner,support)]==2 && owner->grfpvaXpValid==7 && support->grfpvaXpValid==0 &&
+            check.internal[support]==0 && check.adjusted[support]==0 && ox->pxp==ox->poxOther->pxp,
+            "Support-side owned rebuild was lost or prematurely validated foreign contacts");
+        // Restore a temporary support pose: invalidation must still cause a
+        // fresh owner pair, without authorizing the unrelated world pairs.
+        InvalidateSwXpForObject(&world,support,7);
+        RecalcSwXpAllForOwner(&world,0,selected);
+        require(check.marked[pair(owner,support)]==3 && support->grfpvaXpValid==0,
+            "Restored support did not rebuild the owner's contact");
+        RecalcSwXpAllForOwner(&world,0,nullptr);
+        require(check.marked[pair(&roots[2],&roots[3])]==1 && support->grfpvaXpValid==7 &&
+            roots[2].grfpvaXpValid==7 && roots[3].grfpvaXpValid==7,
+            "An unrestricted pass failed to refresh deferred foreign contacts");
+        for(auto indices:{std::pair{ownerIndex,1-ownerIndex},std::pair{2u,3u}}) {
+            auto* contact=PoxFromSoSo(&roots[indices.first],&roots[indices.second]);
+            require(contact && contact->pxp && contact->poxOther->pxp==contact->pxp,
+                "Contact filter corrupted symmetric native XP links");
+            FreeSwXpList(&world,contact->pxp);contact->pxp=contact->poxOther->pxp=nullptr;
+        }
+        ++compared;
+    }
+    std::cout<<"Owned native contact dispatch: "<<compared<<" pointer orders, forced pairs, moving supports and full-pass recovery"<<std::endl;
+}
+#endif
 
 void AddSwAaobrObject(SW* psw, SO* pso)
 {

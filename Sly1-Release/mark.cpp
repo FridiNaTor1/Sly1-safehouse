@@ -1,5 +1,8 @@
 #include "mark.h"
 #include "hide.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/custom_map_runtime.h"
+#endif
 #include <cstdio>
 
 XP* AllocSwXp(SW* psw)
@@ -94,6 +97,9 @@ XP* PxpAdd(SO* pso0, SO* pso1, glm::vec3* ppos, glm::vec3* pnormal, float gDist,
 
     pxp->mu = MuFromAmtlk(amtlk);
     pxp->elas = ElasFromAmtlk(amtlk);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::customMapContactMaterial(pxp->axpd[0].psoLeaf,pxp->axpd[1].psoLeaf,pxp->mu,pxp->elas);
+#endif
 
     pxp->pv0 = pv0;
     pxp->pv1 = pv1;

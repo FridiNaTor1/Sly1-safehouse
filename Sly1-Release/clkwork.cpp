@@ -15,6 +15,11 @@
 #include "sw.h"
 #include "tv.h"
 #include "ui.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/authority.h"
+#include "network/players.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -147,6 +152,9 @@ void UpdateClkwork(CLKWORK* pclkwork, float dt)
         }
     }
     PO* trackingPlayer=PpoCur();
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) trackingPlayer=cane::coop::nearestLivingAvatar(pclkwork,CID_JETPACK);
+#endif
     if (PO* player = trackingPlayer) {
         glm::vec3 local{}; ConvertAloPos(nullptr, pclkwork, &player->xf.posWorld, &local);
         glm::vec3 normal = movementLocal;
@@ -182,6 +190,9 @@ void UpdateClkworkBlot(CLKWORK* pclkwork)
 
 int FAbsorbClkworkWkr(CLKWORK* pclkwork, WKR* pwkr)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive()) return 1;
+#endif
     // The final hit can leave the weak-point reference live until the authored
     // phase callback retires it. Further contacts must not dispatch that result
     // again, including several teammates' cannon hits during the same update.
@@ -295,6 +306,9 @@ void UpdateClkwrkDmgBlot(CLKWRKDMG* pclkwrkdmg)
 
 int FAbsorbClkworkDmgWkr(CLKWRKDMG* pclkwrkdmg, WKR* pwkr)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive()) return 1;
+#endif
     // Defeat is applied on the next world update. Do not let other contacts
     // re-run the defeat splice while that update is pending.
     if (pwkr && pclkwrkdmg->cwdk == CLKWRKDMGS_Active && pclkwrkdmg->cHitsRemaining > 0 &&

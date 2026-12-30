@@ -11,6 +11,13 @@
 #include "steppower.h"
 #include "xform.h"
 #include <cstdio>
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/authority.h"
+#include "network/players.h"
+#include "network/objectives.h"
+#include "network/objectives_engine.h"
+#endif
 
 VAULT* NewVault()
 {
@@ -446,6 +453,13 @@ void HandleVaultMessage(VAULT* pvault, MSGID msgid, void* pv)
 
 	JT* pjt = g_pjt;
 
+#ifdef CANE_MULTIPLAYER
+    // The goad volume can be touched by teammates while another player is
+    // solving this puzzle. Do not enter the vault hide/controller state when
+    // the exclusive playable switch cannot grant this player the interaction.
+    const auto vaultOwner=cane::coop::playerOwner(pvault);
+    if (vaultOwner && (!pjt || vaultOwner!=cane::coop::playerOwner(pjt))) return;
+#endif
 	if (pvault->fGoadStart != 0 && pjt != nullptr)
 	{
 		pjt->pvaultCur = pvault;
@@ -790,6 +804,24 @@ void UpdateSprize(SPRIZE* psprize,float dt)
 {
 	UpdateSo(psprize,dt);
     const int force=psprize->fForceCollect;psprize->fForceCollect=0;
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        if (cane::coop::onlineReplicaActive()) return;
+        if (auto* source=cane::coop::takeOnlineSprizeContact(psprize)) {
+            cane::coop::PlayerContext collector(source);TryCollectSprize(psprize,force);
+        }
+        auto players=cane::coop::livingAvatars(psprize->psw);
+        std::stable_sort(players.begin(),players.end(),[&](PO* a,PO* b) {
+            const auto da=a->xf.posWorld-psprize->xf.posWorld,db=b->xf.posWorld-psprize->xf.posWorld;
+            return glm::dot(da,da)<glm::dot(db,db);
+        });
+        for (auto* player : players) {
+            if (psprize->pvtsprize->pfnPcsFromSprize(psprize)!=PCS_Collectible) break;
+            cane::coop::PlayerContext collector(player);TryCollectSprize(psprize,0);
+        }
+        return;
+    }
+#endif
     TryCollectSprize(psprize,force);
 }
 
@@ -871,6 +903,14 @@ void AdjustSprizeNewXp(SPRIZE* psprize, XP* pxp, int ixpd)
 {
 	PZI* ppzi = PpziCur();
 	SO* psoLeaf = pxp->axpd[1 - ixpd].psoLeaf;
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        if (!cane::coop::onlineReplicaActive() && cane::coop::playerOwner(psoLeaf)) {
+            cane::coop::forceOnlineSprizeContact(psprize,psoLeaf);psprize->fForceCollect=1;
+        }
+        return;
+    }
+#endif
 
 	if (ppzi->paloCollect != nullptr && FFindLoParent(psoLeaf, ppzi->paloCollect) != 0) {
 		psprize->fForceCollect = 1;
@@ -1062,11 +1102,25 @@ static void TryClueMagnet(CLUE* pclue)
 void UpdateClue(CLUE* pclue,float dt)
 {
     UpdateSprize(pclue,dt);
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        if (cane::coop::onlineReplicaActive()) return;
+        for (auto* player : cane::coop::livingAvatars(pclue->psw)) {
+            if (pclue->pvtsprize->pfnPcsFromSprize(pclue)!=PCS_Collectible) break;
+            cane::coop::PlayerContext collector(player);TryClueMagnet(pclue);
+        }
+        return;
+    }
+#endif
     TryClueMagnet(pclue);
 }
 
 void OnClueSmack(CLUE* pclue)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive() && !cane::coop::firstOnlineObjectiveEffect(pclue)) return;
+    cane::coop::PlayerContext collector(cane::coop::onlineObjectiveOwner(pclue));
+#endif
 	int ibit = static_cast<int>(pclue->ibit);
 	int ibyte = ibit / 8;
 	uint8_t mask = static_cast<uint8_t>(1u << (ibit & 7));
@@ -1106,6 +1160,15 @@ void OnClueSmack(CLUE* pclue)
 
 void CollectClue(CLUE* pclue)
 {
+#ifdef CANE_MULTIPLAYER
+    const bool online=cane::coop::onlineEngineActive();
+    if (online) {
+        if (!cane::coop::collectOnlineObjective(pclue,cane::net::ObjectiveKind::Clue)) return;
+        // Shared progress commits at collection. The later smack callback is
+        // presentation only and cannot grant another clue or repeat dialogue.
+        OnClueSmack(pclue);
+    }
+#endif
 	g_cluectr.pvtblot->pfnShowBlot(&g_cluectr);
 
 	SMACK* psmack = static_cast<SMACK*>(PripNewRipg(RIPT_Smack, nullptr));
@@ -1115,7 +1178,11 @@ void CollectClue(CLUE* pclue)
 	else
 	{
 		if (g_plsCur->abitClue.m_cbitSet +
+#ifdef CANE_MULTIPLAYER
+            (online ? 0 : 1)
+#else
             1
+#endif
             >= g_psw->cclueAll)
 		{
 			StartSound(static_cast<SFXID>(33), nullptr, nullptr, nullptr,
@@ -1143,6 +1210,13 @@ void BreakClue(CLUE* pclue)
 
 void CollectClueSilent(CLUE* pclue)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        if (!cane::coop::collectOnlineObjective(pclue,cane::net::ObjectiveKind::Clue)) return;
+        // Silent authored collection must also consume the delayed effect.
+        cane::coop::firstOnlineObjectiveEffect(pclue);
+    }
+#endif
 	pclue->pvtlo->pfnRemoveLo(pclue);
 
 	int ibit = static_cast<int>(pclue->ibit);
@@ -1177,6 +1251,17 @@ void ImpactClue(CLUE* pclue, int fParentDirty)
 
 int FAbsorbClueWkr(CLUE* pclue, WKR* pwkr)
 {
+#ifdef CANE_MULTIPLAYER
+    ALO* source=nullptr;
+    if (cane::coop::onlineEngineActive()) {
+        if (cane::coop::onlineReplicaActive() || !FIsLoInWorld(pclue) || !pwkr->ploSource ||
+            !FIsBasicDerivedFrom(pwkr->ploSource,CID_ALO)) return 0;
+        source=static_cast<ALO*>(pwkr->ploSource);
+        const auto owner=cane::coop::playerOwner(source);
+        if (!owner || cane::coop::playerLife(owner)!=cane::net::LifeState::Alive) return 0;
+    }
+    cane::coop::PlayerContext collector(source);
+#endif
 	if ((pwkr->grfic & 8U) != 0) {
 		pclue->pvtlo->pfnSetLoParent(pclue, nullptr);
 		SetSoConstraints(pclue, CT_Free, nullptr, CT_Locked, nullptr);
@@ -1381,6 +1466,20 @@ void AddLockgLock(LOCKG* plockg, int oidLock)
 
 void TriggerLockg(LOCKG* plockg)
 {
+#ifdef CANE_MULTIPLAYER
+	// The keys are used by the player whose action triggered the lock group
+	// (its callback scope). A trigger outside any player's callback (a timer,
+	// a world clip) belongs to the living Sly nearest the locks, never by
+	// default to the host's avatar: that Sly walks over and plays the scene.
+	if (cane::coop::onlineEngineActive() && cane::coop::onlineHost() && !cane::coop::scopedPlayerId()) {
+		auto* actor = cane::coop::nearestLivingAvatar(plockg, CID_JT);
+		if (actor && FIsBasicDerivedFrom(actor, CID_JT)) {
+			cane::coop::PlayerContext owner(actor);
+			TriggerJtLockg(static_cast<JT*>(actor), plockg);
+		}
+		return;
+	}
+#endif
 	if (g_pjt != nullptr)
 		TriggerJtLockg(g_pjt, plockg);
 }

@@ -1,5 +1,8 @@
 #include "bullet.h"
 #include "jt.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 
 void PostBulletEmit(BULLET* pbullet, EMITB* pemitb)
 {
@@ -38,6 +41,15 @@ int FBounceBullet(BULLET* pbullet, SO* psoOther, glm::vec3* ppos, glm::vec3* pno
         return 1;
 
     bool fDamage = pbullet->fDamage != 0;
+#ifdef CANE_MULTIPLAYER
+    // A replica's bullets are its presentation of the host's shot. The host
+    // resolves every hit; a replica bullet only ends on what it strikes.
+    if (fDamage && cane::coop::onlineReplicaActive())
+    {
+        RemoveRip(pbullet);
+        return 1;
+    }
+#endif
     if (fDamage)
     {
         WKR wkr{};

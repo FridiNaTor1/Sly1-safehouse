@@ -1,3 +1,6 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#endif
 #include "freeze.h"
 #include "alo.h"
 
@@ -145,6 +148,17 @@ void RefreezeSwObjects(SW* psw)
                 break;
             }
 
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::playersActive())
+            {
+                if (cane::coop::gameplayNearby(palo))
+                {
+                    shouldBeBusy = true;
+                    break;
+                }
+                continue;
+            }
+#endif
             if ((palo->grfzon & g_pcm->grfzon) != g_pcm->grfzon)
                 continue;
 

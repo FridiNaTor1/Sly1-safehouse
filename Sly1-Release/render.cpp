@@ -1,4 +1,14 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/player_model_renderer.h"
+#include "network/custom_map_runtime.h"
+#endif
 #include "render.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/players.h"
+#include "network/outfit.h"
+#include "network/engine.h"
+#endif
 #ifdef CANE_DEKO3D
 #include "shadow_projection.h"
 #include <safehouse/switch/sly1/deko/backend.h>
@@ -139,6 +149,13 @@ void AllocateRpl()
 
 void RenderSw(SW* psw, CM* pcm)
 {
+#ifdef CANE_MULTIPLAYER
+    // AllocateRpl allocates world queues at load time, not at every draw.
+    // Retire prepared cosmetic poses before either native or replica-world
+    // traversal so every rendered frame evaluates the receiving actors once.
+    cane::coop::beginPlayerModelFrame();
+    if (cane::coop::renderOnlineReplicaWorld(pcm)) return;
+#endif
 	DLI dlBusyWalker;
 	dlBusyWalker.m_pdl = &psw->dlBusy;
 	dlBusyWalker.m_ibDle = psw->dlBusy.ibDle;
@@ -203,6 +220,9 @@ void RenderSw(SW* psw, CM* pcm)
 	}
 
 	s_pdliFirst = dlThndFlashWalker.m_pdliNext;
+#ifdef CANE_MULTIPLAYER
+    cane::coop::drawOnlineCompetitionGhosts();
+#endif
 
 }
 
@@ -449,6 +469,9 @@ void StableSortRplZ(std::vector<RPL>& arpl, int crpl)
 int CountRopStreamRpl()
 {
 	return
+#ifdef CANE_MULTIPLAYER
+		cane::coop::customMapSkyDrawCount() +
+#endif
 		g_backGroundCount + g_backGroundBlendCount + g_blotContextCount +
 		g_opaqueCount + g_cutOutBlendAddCount + g_cutOutCount + g_projVolumeCount +
 		g_opaqueAfterProjVolumeCount + g_cutOutAfterProjVolumeAddCount + g_cutOutAfterProjVolumeCount +
@@ -575,6 +598,9 @@ namespace
 {
 void DrawGlobElements(int baseVertex, int firstIndex, int indexCount)
 {
+#ifdef CANE_MULTIPLAYER
+	++g_cdrawElements;
+#endif
 	const GLuint idrawgl = static_cast<GLuint>(IdrawglCurrent());
 #ifdef CANE_DEKO3D
 	// A draw without the alpha test can use glob.frag's NOKILL variant (with early depth tests).
@@ -682,6 +708,11 @@ inline bool compareZ(const RPL& prpl0, const RPL& prpl1)
 
 void DrawSw(SW* psw, CM* pcm)
 {
+#ifdef CANE_MULTIPLAYER
+    // An explicitly armed fixture samples actual submitted models before
+    // this draw consumes/clears the queues. Ordinary frames return at once.
+    cane::coop::recordOnlineActualBodySupportRender();
+#endif
 	/*std::cout << numFrameObjs << "\n";*/
 	//numFrameObjs = 0;
 
@@ -795,6 +826,9 @@ void DrawSw(SW* psw, CM* pcm)
 		SetEarlyDepth(true);
 		DrawSwBackground(false);
 	}
+#ifdef CANE_MULTIPLAYER
+	cane::coop::drawCustomMapSky(pcm);
+#endif
 
 	if (g_blotContextCount > 0)
 	{
@@ -1135,6 +1169,9 @@ void DrawSw(SW* psw, CM* pcm)
 		g_foreGroundCount = 0;
 	}
 
+#ifdef CANE_MULTIPLAYER
+	g_worldMapDrawnCount = g_worldMapCount;
+#endif
 	if (g_worldMapCount > 0)
 	{
 		glEnable(GL_BLEND);
@@ -1203,6 +1240,9 @@ void DrawSw(SW* psw, CM* pcm)
 
 	glDisable(GL_CULL_FACE);
 	glClearStencil(0x00);
+#ifdef CANE_MULTIPLAYER
+	cane::coop::drawPlayerModels(pcm);
+#endif
 	glstate::Verify("DrawSw end");
 }
 
@@ -1277,6 +1317,9 @@ void DrawDysh(RPL *prpl)
 	glm::mat4 matWorldToClip = g_uvToClip * pdysh->pshadowGen->matWorldToUv;
 #endif
 
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::drawPlayerModelShadow(pdysh, matWorldToClip)) return;
+#endif
 
 	glUniformMatrix4fv(glslDyshMatWorldClip, 1, GL_FALSE, glm::value_ptr(matWorldToClip));
 	glUniformMatrix4fv(glslDyshModel, 1, GL_FALSE, glm::value_ptr(prpl->ro.model));
@@ -1370,6 +1413,10 @@ private:
 };
 }
 
+#ifdef CANE_MULTIPLAYER
+// The glob whose subglobs DrawGlob is dispatching (for DrawAlphaTested).
+static const GLOB* s_pglobDrawing = nullptr;
+#endif
 
 void DrawGlob(RPL* prpl)
 {
@@ -1436,6 +1483,13 @@ void DrawGlob(RPL* prpl)
 	if (prpl->ro.warpType != WARP_NONE)
 		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, pglob->pwarpGlob->ssboState);
 
+#ifdef CANE_MULTIPLAYER
+	// Imported double-sided materials are seen from behind too.
+	const bool fTwoSided = pglob->fTwoSided && glIsEnabled(GL_CULL_FACE);
+	if (fTwoSided)
+		glDisable(GL_CULL_FACE);
+	s_pglobDrawing = pglob;
+#endif
 
 	for (int i = 0; i < static_cast<int>(pglob->asubglob.size()); ++i)
 	{
@@ -1465,6 +1519,14 @@ void DrawGlob(RPL* prpl)
 
 		SHD* pshd = sub.pshd;
 
+#ifdef CANE_MULTIPLAYER
+		// Alpha selects the mask: 1 Sly's cloth, 2 the van's paint.
+		pdrawgl->outfitColor = glm::vec4(0.0f);
+		if (const auto* color = cane::coop::playerClothColor(prpl->palo, pshd))
+			pdrawgl->outfitColor = glm::vec4(color->rgb[0] / 255.f, color->rgb[1] / 255.f, color->rgb[2] / 255.f, 1.f);
+		else if (const auto* paint = pshd ? cane::coop::playerPaintColor(prpl->palo) : nullptr)
+			pdrawgl->outfitColor = glm::vec4(paint->rgb[0] / 255.f, paint->rgb[1] / 255.f, paint->rgb[2] / 255.f, 2.f);
+#endif
 
 		if (prpl->rp == RP_Translucent && pshd != nullptr)
 		{
@@ -1571,13 +1633,31 @@ void DrawGlob(RPL* prpl)
 
 		pdrawgl->unSelfIllum = sub.unSelfIllum;
 		const auto pfndraw = prpl->presentationTv ? DrawTranslucent : pglob->PFNDRAW;
+#ifdef CANE_MULTIPLAYER
+		if (sub.cdrawRanges >= 0)
+		{
+			// Visible index ranges of one element buffer (converted-map PVS).
+			for (int r = 0; r < sub.cdrawRanges; ++r)
+				pfndraw(sub.baseVertex, static_cast<int>(sub.firstIndex + sub.pdrawRanges[2 * r]),
+					static_cast<int>(sub.pdrawRanges[2 * r + 1]));
+			continue;
+		}
+#endif
 		pfndraw(sub.baseVertex, sub.firstIndex, sub.indexCount);
 	}
 
+#ifdef CANE_MULTIPLAYER
+	s_pglobDrawing = nullptr;
+	if (fTwoSided)
+		glEnable(GL_CULL_FACE);
+#endif
 
 	PdrawglEdit();
 	pdrawgl->fSkin = 0;
 	pdrawgl->fPose = 0;
+#ifdef CANE_MULTIPLAYER
+	pdrawgl->outfitColor = glm::vec4(0.0f);
+#endif
 
 	if (prpl->ro.trlk == TRLK_Relight)
 	{
@@ -1753,6 +1833,21 @@ void DrawMurkFill(int baseVertex, int firstIndex, int indexCount)
 	DrawGlobElements(baseVertex, firstIndex, indexCount);
 }
 
+#ifdef CANE_MULTIPLAYER
+void DrawAlphaTested(int baseVertex, int firstIndex, int indexCount)
+{
+	// One hard-edged, depth-writing pass at the glob's own threshold, as a
+	// Source $alphatest material draws (no blended second pass). Every
+	// alpha-testing queue sets its cutoff before drawing; leave the common one.
+	const float reference = s_pglobDrawing != nullptr && s_pglobDrawing->alphaTestReference >= 0.0f
+		? s_pglobDrawing->alphaTestReference : 0.5f;
+	PdrawglEdit()->fAlphaTest = 1;
+	glUniform1f(glslAlphaCutOff, reference);
+	DrawGlobElements(baseVertex, firstIndex, indexCount);
+	PdrawglEdit()->fAlphaTest = 0;
+	glUniform1f(glslAlphaCutOff, 0.9f);
+}
+#endif
 
 void DrawTranslucent(int baseVertex, int firstIndex, int indexCount)
 {
@@ -2020,6 +2115,12 @@ void DrawBlip(RPL* prplblip)
 	groupGpu.clqAlpha = glm::vec4(pblipg->clqAlpha.g0, pblipg->clqAlpha.g1, pblipg->clqAlpha.g2, 0.0f);
 	AppendStream(&blipStream, &groupGpu, sizeof(groupGpu), sizeof(groupGpu));
 
+#ifdef CANE_MULTIPLAYER
+	glm::vec4 aura(0.f);
+	if (const auto* color = cane::coop::playerAuraColor(prplblip->presentationEmitter))
+		aura = glm::vec4(color->rgb[0] / 255.f, color->rgb[1] / 255.f, color->rgb[2] / 255.f, 1.f);
+	glUniform4fv(glslBlipAuraColor, 1, &aura[0]);
+#endif
 
 	auto drawBatches = [&]()
 	{
@@ -2176,6 +2277,10 @@ int g_foreGroundCount = 0;
 std::vector <RPL> g_foreGroundPrpl;
 
 int g_worldMapCount = 0;
+#ifdef CANE_MULTIPLAYER
+int g_worldMapDrawnCount = 0;
+int g_cdrawElements = 0;
+#endif
 std::vector <RPL> g_worldMapPrpl;
 
 int g_maxCount = 0;

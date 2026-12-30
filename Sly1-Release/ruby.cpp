@@ -1,5 +1,8 @@
 #include "ruby.h"
 #include "playertarget.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/competition_engine.h"
+#endif
 #include "boss.h"
 #include "game.h"
 #include "missile.h"
@@ -300,6 +303,9 @@ void OnRubyEnteringSgs(RUBY* pruby, SGS sgsPrev, ASEG* pasegOverride)
         DecrementBossHealth(&g_boss);
         SetWorldComplete(GAMEWORLD_Voodoo);
         AutosaveCurrentGame(&g_saveData);
+#ifdef CANE_MULTIPLAYER
+        cane::coop::competitionRubyCompleted();
+#endif
     }
     else if (pruby->sgs == SGS_Stun) {
         DecrementBossHealth(&g_boss);

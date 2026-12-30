@@ -45,6 +45,9 @@ class PUFFER : public PO
     float tPufftFired;
     int cpufftLift;
     class EXPLO* pexploSplineTarget;
+#ifdef CANE_MULTIPLAYER
+    int replicatedMissionPhase = -1;
+#endif
 };
 
 class PUFFB : public ALO

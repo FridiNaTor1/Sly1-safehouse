@@ -1,5 +1,10 @@
 #pragma once
 #include "so.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/limits.h"
+#include <cstdint>
+#include <vector>
+#endif
 
 enum BTNT : int
 {
@@ -61,6 +66,12 @@ struct BTN
 class BUTTON : public SO
 {
 	public:
+#ifdef CANE_MULTIPLAYER
+    // Stable IDs, never retained actor pointers across deaths/world reloads.
+    std::vector<std::pair<uint32_t,uint64_t>> pressOwners;
+    std::vector<std::pair<uint32_t,uint64_t>> launchOwners;
+    float pressOwnersUntil = 0;
+#endif
     BTNT btnt;
     BTN btn;
     int coidPush;
@@ -84,7 +95,11 @@ class BUTTON : public SO
 class VOLBTN : public SO
 {
 	public:
+#ifdef CANE_MULTIPLAYER
+    static constexpr unsigned pushCapacity = cane::net::maxPlayers+8;
+#else
     static constexpr unsigned pushCapacity = 8;
+#endif
     int coidPush;
     OID aoidPush[8];
     int cploPush;
@@ -191,3 +206,7 @@ void AddVolbtnPushObject(VOLBTN* pvolbtn, OID oid);
 void SetButtonRsmg(BUTTON* pbutton, int fOnTrigger, int oidRoot, int oidSm, int oidGoal);
 void SetVolbtnRsmg(VOLBTN* pvolbtn, int fOnTrigger, OID oidRoot, OID oidSM, OID oidGoal);
 
+#ifdef CANE_MULTIPLAYER
+void RequestPersonalButtonLaunch(BUTTON* button,uint32_t owner);
+bool ReadPersonalButtonLaunch(BUTTON* button,glm::vec3& target,float& angle,float& steer);
+#endif

@@ -2,6 +2,9 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/coop.h"
 #endif
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 #include "target.h"
 #include "chkpnt.h"
 #include "acr.h"
@@ -14,6 +17,14 @@
 #include "smack.h"
 #include "credit.h"
 #include "glint.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/pickups.h"
+#include "network/players.h"
+#include "network/rewards.h"
+#include "network/authority.h"
+#include "network/objectives.h"
+#include "network/objectives_engine.h"
+#endif
 
 DPRIZE* NewDprize()
 {
@@ -216,6 +227,9 @@ void PostDprizeLoad(DPRIZE* pdprize)
 
 void ProjectDprizeTransform(DPRIZE* pdprize, float dt, int fParentDirty)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext collector(cane::coop::onlinePrizeOwner(pdprize));
+#endif
 	switch (pdprize->dprizes)
 	{
 		case DPRIZES_Stick:
@@ -587,11 +601,49 @@ static void CheckDprizeCollectForPlayer(DPRIZE* pdprize)
 
 void CheckDprizeCollect(DPRIZE* pdprize)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlinePropHuntActive()) return;
+#endif
+#ifdef CANE_MULTIPLAYER
+    if (!cane::coop::onlineEngineActive()) {
+        CheckDprizeCollectForPlayer(pdprize);
+        return;
+    }
+    if (cane::coop::onlineReplicaActive() || pdprize->dprizes == DPRIZES_Removed ||
+        cane::coop::onlinePrizeOwner(pdprize)) return;
+    auto players = cane::coop::livingAvatars(pdprize->psw);
+    std::stable_sort(players.begin(), players.end(), [pdprize](PO* a, PO* b) {
+        const auto da = a->xf.posWorld - pdprize->xf.posWorld;
+        const auto db = b->xf.posWorld - pdprize->xf.posWorld;
+        return glm::dot(da, da) < glm::dot(db, db);
+    });
+    const auto previous = pdprize->dprizes;
+    for (auto* player : players) {
+        cane::coop::PlayerContext collector(player);
+        CheckDprizeCollectForPlayer(pdprize);
+        if (pdprize->dprizes != previous || cane::coop::onlinePrizeOwner(pdprize)) break;
+    }
+#else
     CheckDprizeCollectForPlayer(pdprize);
+#endif
 }
 
 int FAbsorbDprizeWkr(DPRIZE* pdprize, WKR* pwkr)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        if (cane::coop::onlineReplicaActive() || pdprize->dprizes == DPRIZES_Removed ||
+            !pwkr->ploSource || !FIsBasicDerivedFrom(pwkr->ploSource, CID_ALO)) return 0;
+        auto* source = static_cast<ALO*>(pwkr->ploSource);
+        const auto owner = cane::coop::playerOwner(source);
+        if (!owner) return 0;
+        cane::coop::PlayerContext collector(source);
+        const auto previous = pdprize->dprizes;
+        if (pdprize->fCollectible && (pwkr->grfic & 16U))
+            pdprize->pvtdprize->pfnSetDprizeDprizes(pdprize, DPRIZES_Collect);
+        return pdprize->dprizes != previous;
+    }
+#endif
 	const int fAbsorbed = (pdprize->fCollectible != 0) && (pwkr->grfic & 16U) != 0;
 	if (fAbsorbed)
 		pdprize->pvtdprize->pfnSetDprizeDprizes(pdprize, DPRIZES_Collect);
@@ -604,6 +656,9 @@ void UpdateDprize(DPRIZE* pdprize, float dt)
 	// (local co-op: a prize deals with its collector, or else the nearest player: safehouse/coop.h)
 	const int iplayerOwner = IplayerShCoopOwner(pdprize);
 	ShCoopScope coopScope(iplayerOwner >= 0 ? iplayerOwner : IplayerShCoopNear(pdprize, pdprize->xf.posWorld.x, pdprize->xf.posWorld.y, pdprize->xf.posWorld.z));
+#endif
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext collector(cane::coop::onlinePrizeOwner(pdprize));
 #endif
 	UpdateAlo(pdprize, dt);
 
@@ -705,6 +760,16 @@ void UpdateDprize(DPRIZE* pdprize, float dt)
 
 		case DPRIZES_Swirl:
 		{
+#ifdef CANE_MULTIPLAYER
+            // The reward has already committed. A moving replicated charm
+            // anchor can keep asymptotic smoothing from reaching its epsilon;
+            // finish the cosmetic animation on the host's shared clock.
+            if (cane::coop::onlineEngineActive() && cane::coop::onlinePrizeOwner(pdprize)) {
+                if (pdprize->fSwirlDone || g_clock.t - pdprize->tDprizes >= DT_DprizeSwirl)
+                    pdprize->pvtdprize->pfnSetDprizeDprizes(pdprize, DPRIZES_Stick);
+                break;
+            }
+#endif
 			PZI* ppzi = PpziCur();
 
 			if (!ppzi->fCollectEnabled)
@@ -721,6 +786,14 @@ void UpdateDprize(DPRIZE* pdprize, float dt)
 
 		case DPRIZES_Stick:
 		{
+#ifdef CANE_MULTIPLAYER
+			if (cane::coop::onlineEngineActive() && cane::coop::onlinePrizeOwner(pdprize))
+			{
+				if (g_clock.t - pdprize->tDprizes > DT_DprizeStick)
+					pdprize->pvtdprize->pfnSetDprizeDprizes(pdprize, DPRIZES_Removed);
+				break;
+			}
+#endif
 			PZI* ppzi = PpziCur();
 
 			if (ppzi->fCollectEnabled && g_pgsCur->ccharm < CcharmMost())
@@ -795,6 +868,11 @@ void SetDprizeDprizes(DPRIZE* pdprize, DPRIZES dprizes)
 {
 	if (pdprize->dprizes == dprizes)
 		return;
+#ifdef CANE_MULTIPLAYER
+    if (pdprize->dprizes == DPRIZES_Removed && dprizes != DPRIZES_Removed)
+        cane::coop::activateOnlinePrize(pdprize);
+    cane::coop::PlayerContext collector(cane::coop::onlinePrizeOwner(pdprize));
+#endif
 
 	OID oidState = OID_Nil;
 	PZI* ppzi = PpziCur();
@@ -1041,6 +1119,12 @@ void SetCharmDprizes(CHARM* pcharm, DPRIZES dprizes)
 
 	if (dprizes == DPRIZES_Collect)
 	{
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive()) {
+            if (!cane::coop::collectOnlinePrize(pcharm, cane::net::RewardKind::Charm)) return;
+            SetChkmgrIchk(&g_chkmgr,pcharm->ichkCollected);
+        }
+#endif
 		StartSound((SFXID)116, nullptr, pcharm, nullptr, 1500.0f, 0.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);
 		HandleLoSpliceEvent(pcharm, 2, 0, nullptr);
 
@@ -1140,6 +1224,9 @@ void UpdateCoin(COIN* pcoin, float dt)
 
 void CreateSwCharm(SW* psw)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) return;
+#endif
 	CHARM* pcharm = nullptr;
 
 	if (CpdprizeFindSwDprizes(psw, CID_CHARM, 1, (DPRIZE**)&pcharm) == 0)
@@ -1167,6 +1254,9 @@ void CreateSwCharm(SW* psw)
 
 void AddLife()
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) return;
+#endif
 	if (g_pgsCur->clife < 99)
 		++g_pgsCur->clife;
 	else
@@ -1175,6 +1265,9 @@ void AddLife()
 
 void OnCoinSmack(COIN* pcoin)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) return;
+#endif
 	++g_pgsCur->ccoin;
 
 	if (g_pgsCur->ccoin <= 99)
@@ -1217,6 +1310,10 @@ void SetCoinDprizes(COIN* pcoin, DPRIZES dprizes)
 	}
 	else if (dprizes == DPRIZES_Collect)
 	{
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive() &&
+            !cane::coop::collectOnlinePrize(pcoin, cane::net::RewardKind::Coin)) return;
+#endif
 		SMACK* psmack = static_cast<SMACK*>(PripNewRipg(RIPT_Smack, nullptr));
 
 		if (psmack == nullptr)
@@ -1353,6 +1450,9 @@ void UpdateLifetkn(LIFETKN* plifetkn, float dt)
 
 void AwardLife()
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) return;
+#endif
 	g_lifectr.pvtblot->pfnShowBlot(&g_lifectr);
 
 	if (g_pgsCur->clife < 99)
@@ -1379,6 +1479,10 @@ void SetLifetknDprizes(LIFETKN* plifetkn, DPRIZES dprizes)
 	}
 	else if (dprizes == DPRIZES_Collect)
 	{
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive() &&
+            !cane::coop::collectOnlinePrize(plifetkn, cane::net::RewardKind::Life)) return;
+#endif
 		SMACK* psmack = static_cast<SMACK*>(PripNewRipg(RIPT_Smack, nullptr));
 
 		if (psmack == nullptr)
@@ -1461,6 +1565,10 @@ void SetKeyDprizes(KEY* pkey, DPRIZES dprizes)
 
 	if (dprizes == DPRIZES_Collect)
 	{
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive() &&
+            !cane::coop::collectOnlineObjective(pkey,cane::net::ObjectiveKind::Key)) return;
+#endif
 		if ((g_plsCur->grfls & 2U) == 0)
 		{
 			g_plsCur->grfls |= 2U;
@@ -1652,6 +1760,9 @@ int CpdprizeAttractSwDprizes(SW* psw, CID cid, glm::vec3* pposCenter, int cpdpri
 
 void RemoveSwExtraneousCharms(SW* psw)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) return;
+#endif
 	const int levelId = (g_pgsCur->gameWorldCur << 8) | g_pgsCur->worldLevelCur;
 
 	if (levelId == 776)

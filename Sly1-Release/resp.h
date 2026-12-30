@@ -111,7 +111,17 @@ enum RESPK : int
 	RESPK_ShUpload,
 	RESPK_ShDownload,
 
+#ifdef CANE_MULTIPLAYER
+	// (texts: cane::coop::onlineMenuLabel)
+	RESPK_ForcePause,
+	RESPK_ForceSafehouse,
+	RESPK_Respawn,
+	RESPK_StreamerMode,
+
+	RESPK_Max = 92
+#else
 	RESPK_Max = 88
+#endif
 };
 
 // -----------------------------------------------------------------------------
@@ -356,6 +366,11 @@ inline RESPK s_arespkKeyboardMapping[18] =
 inline const RESPK s_arespkPauseMenuAll[] =
 {
     RESPK_ReturnToGame,
+#ifdef CANE_MULTIPLAYER
+    RESPK_Respawn,
+    RESPK_ForcePause,
+    RESPK_ForceSafehouse,
+#endif
     RESPK_RestartRace,
     RESPK_RestartSprint,
     RESPK_RestartLevel,
@@ -382,6 +397,9 @@ inline const RESPK s_arespkOptionsMenuAll[] =
     RESPK_Video,
     RESPK_Controls,
 	RESPK_AutoIconify,
+#ifdef CANE_MULTIPLAYER
+    RESPK_StreamerMode,
+#endif
     RESPK_Back
 };
 

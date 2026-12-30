@@ -1,3 +1,7 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+#endif
 #include "jsg.h"
 #include "jt.h"
 #include "tn.h"
@@ -178,6 +182,9 @@ void SetJsgTn(JSG* pjsg, TN* ptn)
 
 void NextJsgJsge(JSG* pjsg)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext owner(pjsg->pjt);
+#endif
     ++pjsg->ijsgeCur;
 
     if (pjsg->ijsgeCur >= pjsg->cjsge)
@@ -186,6 +193,11 @@ void NextJsgJsge(JSG* pjsg)
     JT* pjt = pjsg->pjt;
     JSGE* pjsge = &pjsg->ajsge[pjsg->ijsgeCur];
     LO* plo = PloFindSwObject(pjsg->psw, 260, (OID)pjsge->oid, pjsg->ploContext);
+#ifdef CANE_MULTIPLAYER
+    // A script's cached alternate-avatar context must follow its owning
+    // player, including the Piranha submarine's authored dock handoff.
+    plo=cane::coop::ownedScriptReference(plo);
+#endif
 
     switch (pjsge->jsgek)
     {
@@ -206,6 +218,12 @@ void NextJsgJsge(JSG* pjsg)
             pjt->posBasePrev.z += 75.0f;
 
             pjt->pvtalo->pfnTranslateAloToPos(pjt, &pos);
+#ifdef CANE_MULTIPLAYER
+            // Fixture-only contact tracing observes the actual native cut
+            // before the same tick's ordinary collision solve can move Sly.
+            cane::coop::recordOnlineContact(pjsg,pjt,"jsg_cut");
+            cane::coop::onlinePartyJsgCut(pjt);
+#endif
 
             pjt->radTarget = rad;
 
@@ -527,6 +545,9 @@ bool FIsJsgJsgeComplete(JSG* pjsg, JSGE* pjsge)
 
 void UpdateJsgJsge(JSG* pjsg)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext owner(pjsg->pjt);
+#endif
     if (pjsg->ijsgeCur < 0 && pjsg->cjsge > 0)
         NextJsgJsge(pjsg);
 
@@ -772,6 +793,11 @@ void ClearJsg(JSG* pjsg)
 
 void ApplyJsg(JSG* pjsg, JT* pjt)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlinePropHuntActive())return;
+    pjt=cane::coop::onlinePartyJsgReceiver(pjsg,pjt);
+    cane::coop::recordOnlineContact(pjsg, pjt, "jsg");
+#endif
 	pjt->pjsgCur = pjsg;
     pjsg->pjt = pjt;
     pjsg->ijsgeCur = -1;
@@ -780,6 +806,11 @@ void ApplyJsg(JSG* pjsg, JT* pjt)
 
     if (pjsg->fHandsOff != 0)
     {
+#ifdef CANE_MULTIPLAYER
+        // A replica JT is never advanced here, so RetractJsg never runs.
+        pjsg->replicaHandsOff = cane::coop::onlineReplicaHandsOff(pjt);
+        if (pjsg->replicaHandsOff) return;
+#endif
         AddGrfusr(4);
         IncrementSwHandsOff(pjsg->psw);
     }
@@ -812,6 +843,9 @@ void RetractJsg(JSG* pjsg)
 
     if (pjsg->fHandsOff)
     {
+#ifdef CANE_MULTIPLAYER
+        if (pjsg->replicaHandsOff) { pjsg->replicaHandsOff = false; return; }
+#endif
         RemoveGrfusr(4);
         DecrementSwHandsOff(pjsg->psw);
     }

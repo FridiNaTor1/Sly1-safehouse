@@ -11,6 +11,11 @@
 #include "bomb.h"
 #include "break.h"
 #include "sound.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/authority.h"
+#include "network/players.h"
+#endif
 #include <cstdio>
 
 SUV* NewSuv()
@@ -71,6 +76,9 @@ void* GetSuvSRadiusRearWheel(SUV* psuv)
 void SetSuvSvMax(SUV* psuv, float svMax)
 {
     psuv->svMax = svMax;
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineVehicleModeChanged(psuv);
+#endif
 }
 
 void* GetSuvSvMax(SUV* psuv)
@@ -92,6 +100,9 @@ void* GetSuvDyMax(SUV* psuv)
 void SetSuvCLapMax(SUV* psuv, int cLapMax)
 {
     psuv->cLapMax = cLapMax;
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineVehicleModeChanged(psuv);
+#endif
 }
 
 void* GetSuvCLapMax(SUV* psuv)
@@ -383,6 +394,11 @@ void PostSuvLoad(SUV* psuv)
         for (int i = 0; i < csuvPrize; i++)
             aplo[i]->pvtlo->pfnSubscribeLoObject(aplo[i], psuv);
 
+#ifdef CANE_MULTIPLAYER
+        // A late-joining car is post-loaded into an existing shared chase.
+        // Its private initialization must not restart the party's objective.
+        if (!cane::coop::playersActive())
+#endif
         {
         g_cCpuCollected = 0;
         g_scores.cCpuCollected = 0;
@@ -634,6 +650,11 @@ float GExcludeAlm(int clm, LM* alm, float g)
 
 void UpdateSuvBalance(SUV* psuv)
 {
+#ifdef CANE_MULTIPLAYER
+    // Chase courses have no lap checkpoints; race setup may also span
+    // callbacks while newly added party cars already exist in the scene.
+    if (cane::coop::playersActive() && !psuv->psveCheckCur) return;
+#endif
     SUV* psuvCur = (SUV*)PpoCur();
 
     if (psuv == psuvCur)
@@ -668,6 +689,13 @@ float DsGetTrackRelative(float sMax, float s, float sOther)
 
 int FIsSuvAheadOf(SUV* psuv, SUV* psuvOther)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive() && (!psuv->psveCheckCur || !psuvOther->psveCheckCur)) {
+        if (psuv->suvgk==SUVGK_Chase && psuvOther->suvgk==SUVGK_Chase)
+            return DsGetTrackRelative(psuv->sTrackMax,psuv->sTrack,psuvOther->sTrack)>0.f;
+        return 0;
+    }
+#endif
     int dLap = psuv->cLap - psuvOther->cLap;
 
     if (dLap > 0)
@@ -1046,6 +1074,9 @@ void UpdateSuvVolumes(SUV* psuv)
             if (psuv->cLap <= psuv->cLapMax)
                 continue;
 
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::onlineRaceFinished(psuv)) continue;
+#endif
 
             SM* psmRace = (SM*)PloFindSwObject(psuv->psw, static_cast<GRFFSO>(4), (OID)1068, psuv);
             SMA* psmaRace = psmRace != nullptr ? psmRace->dlSma.psmaFirst : nullptr;
@@ -1235,6 +1266,12 @@ void UpdateSuv(SUV* psuv, float dt)
 
 void UpdateSuvActive(SUV* psuv, JOY* pjoy)
 {
+#ifdef CANE_MULTIPLAYER
+    if (!cane::coop::onlineRaceInputAllowed(psuv)) {
+        psuv->svTarget=0.f;
+        return;
+    }
+#endif
     if (psuv->suvs != SUVS_Auto)
     {
         if (pjoy->uDeflect > 0.0f)
@@ -1358,6 +1395,11 @@ void UpdateSuvBlots(SUV* psuv)
 
     if (psuv->suvgk == SUVGK_Race)
     {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive()) {
+            fShowRaceBlots=cane::coop::onlineVehicleRaceRunning(psuv) && FCanShowGameplayBlot();
+        } else
+#endif
         {
         SM* psmRace = static_cast<SM*>(PloFindSwObject(psuv->psw, static_cast<GRFFSO>(5), static_cast<OID>(1068), nullptr));
 
@@ -1547,11 +1589,23 @@ void AdjustSuvNewXp(SUV* psuv, XP* pxp, int ixpd)
 void UpdateSuvInfluences(SUV* psuv, RO* pro)
 {
     UpdateAloInfluences(psuv, pro);
+#ifdef CANE_MULTIPLAYER
+    const bool replica=cane::coop::onlineReplicaActive();
+    if (replica) UpdateSuvWheels(psuv);
+#endif
     for (int i = 0; i < 4; ++i) {
         SXP& sxp = psuv->asxp[i];
 
         sxp.radSpin += sxp.swSpin * g_clock.dt;
 
+#ifdef CANE_MULTIPLAYER
+        if (replica) {
+            // Replica wheels already receive the host's car-local suspension
+            // offset. Stale cloned world contacts must never reposition them
+            // relative to an interpolated van. Spin and steering stay local.
+            sxp.posCur=sxp.paloWheel->xf.pos;
+        } else
+#endif
         if (sxp.xsxp == psuv->xsxp) {
             ConvertAloPos(nullptr, psuv, &sxp.posGround, &sxp.posCur);
 
@@ -1618,6 +1672,10 @@ void RenderSuvSelf(SUV* psuv, CM* pcm, RO* pro)
         glm::vec3 wheelPositions[4]{};
 
         for (int i = 0; i < 4; ++i) {
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::onlineReplicaActive())
+                psuv->asxp[i].posCur=psuv->asxp[i].paloWheel->xf.pos;
+#endif
             ConvertAloPos(psuv, nullptr, &psuv->asxp[i].posCur, &wheelPositions[i]);
         }
 
@@ -1704,6 +1762,11 @@ void OnSuvActive(SUV* psuv, int fActive)
 
     if (fActive == 0) 
     {
+#ifdef CANE_MULTIPLAYER
+        // Individual death/removal does not stop the party's race. Preserve
+        // this car's authored mode so checkpoint revival can restore control.
+        if (cane::coop::playerOwner(psuv)) return;
+#endif
         if (psuv->suvs == SUVS_Manual) 
             SetSuvSuvs(psuv, SUVS_Stop);
     }
@@ -1730,6 +1793,11 @@ void HandleSuvMessage(SUV* psuv, MSGID msgid, void* pv)
     if (pfragile->oid != (OID)1062)
         return;
 
+#ifdef CANE_MULTIPLAYER
+    // The authoritative break callback updates shared totals once. Every
+    // owned car receives this notification, including clients' templates.
+    if (cane::coop::onlineEngineActive()) return;
+#endif
 
     if (g_cCpuCollected >= N_SuvChaseWin || g_scores.cCpuCollected >= N_SuvChaseWin)
         return;
@@ -1772,6 +1840,9 @@ void SetSuvTrack(SUV* psuv, SHAPE* pshapeTrack)
         if (pcrvTrack->pvtcrv->pfnFindCrvClosestPointAll != nullptr)
             pcrvTrack->pvtcrv->pfnFindCrvClosestPointAll(pcrvTrack, &pos, nullptr, nullptr, nullptr, nullptr, &sve.sTrack);
     }
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineVehicleModeChanged(psuv);
+#endif
 }
 
 void* GetSuvLine(SUV* psuv)
@@ -1789,6 +1860,9 @@ void SetSuvLine(SUV* psuv, SHAPE* pshapeLine)
 
     if (pcrvLine->pvtcrv->pfnFindCrvClosestPointAll != nullptr)
         pcrvLine->pvtcrv->pfnFindCrvClosestPointAll(pcrvLine, &psuv->xf.pos, nullptr, &posLine, nullptr, &psuv->uLine, nullptr);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineVehicleModeChanged(psuv);
+#endif
 }
 
 void AddSuvCheckPoint(SUV* psuv, VOL* pvol)
@@ -1813,6 +1887,9 @@ void AddSuvCheckPoint(SUV* psuv, VOL* pvol)
     }
 
     if (psuv->pshapeTrack == nullptr) {
+#ifdef CANE_MULTIPLAYER
+        cane::coop::onlineVehicleModeChanged(psuv);
+#endif
         return;
     }
 
@@ -1823,6 +1900,9 @@ void AddSuvCheckPoint(SUV* psuv, VOL* pvol)
 
     if (pcrvTrack->pvtcrv->pfnFindCrvClosestPointAll != nullptr)
         pcrvTrack->pvtcrv->pfnFindCrvClosestPointAll(pcrvTrack, &pos, nullptr, nullptr, nullptr, nullptr, &sve.sTrack);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineVehicleModeChanged(psuv);
+#endif
 }
 
 void AddSuvFeature(SUV* psuv, VOL* pvol, float mu, float svMax, EXPL* pexplDirt, EXPL* pexplDust)
@@ -1838,6 +1918,9 @@ void AddSuvFeature(SUV* psuv, VOL* pvol, float mu, float svMax, EXPL* pexplDirt,
     sve.svMax = svMax;
     sve.pexplDirt = pexplDirt;
     sve.pexplDust = pexplDust;
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineVehicleModeChanged(psuv);
+#endif
 }
 
 void* GetSuvSuvs(SUV* psuv)
@@ -1855,6 +1938,9 @@ void SetSuvSuvs(SUV* psuv, SUVS suvs)
 
     if (suvs == SUVS_Manual && PpoCur() != psuv)
         SwitchToPo(psuv);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineVehicleModeChanged(psuv);
+#endif
 }
 
 void ResetSuv(SUV* psuv)

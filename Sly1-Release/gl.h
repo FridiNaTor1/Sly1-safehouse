@@ -123,6 +123,9 @@ struct alignas(16) DRAWGL
 	glm::vec3 subGlobPosCenter;         //  64 -  75
 	float     subGlobRadius;            //  76 -  79
 	uint32_t  ashadow[8];               //  80 - 111
+#ifdef CANE_MULTIPLAYER
+	glm::vec4 outfitColor;              // 112 - 127 a player's own colour for this material
+#endif
 };
 
 constexpr int SHADOW_CANDIDATES_MAX = 32;
@@ -137,7 +140,11 @@ struct alignas(16) CELDRAWGL
 	float     uAlphaCelBorder; //  80 -  83
 	int32_t   fSkin;           //  84 -  87
 	int32_t   fPose;           //  88 -  91
+#ifdef CANE_MULTIPLAYER
+	int32_t   pad[9];          //  92 - 127
+#else
 	int32_t   pad[5];          //  92 - 111
+#endif
 };
 
 static_assert(sizeof(ROGL) == 640, "ROGL must match the GLSL RO struct");
@@ -145,7 +152,11 @@ static_assert(offsetof(DRAWGL, uvOffsets) == 16 && offsetof(DRAWGL, unSelfIllum)
 	offsetof(DRAWGL, projectedVolumeColor) == 32 && offsetof(DRAWGL, fAlphaTest) == 48 &&
 	offsetof(DRAWGL, cshadow) == 56 && offsetof(DRAWGL, subGlobPosCenter) == 64 &&
 	offsetof(DRAWGL, subGlobRadius) == 76 && offsetof(DRAWGL, ashadow) == 80 &&
+#ifdef CANE_MULTIPLAYER
+	offsetof(DRAWGL, outfitColor) == 112 && sizeof(DRAWGL) == 128, "DRAWGL must match the GLSL DRAW struct");
+#else
 	sizeof(DRAWGL) == 112, "DRAWGL must match the GLSL DRAW struct");
+#endif
 static_assert(offsetof(CELDRAWGL, celRgba) == 64 && offsetof(CELDRAWGL, uAlphaCelBorder) == 80 &&
 	offsetof(CELDRAWGL, fSkin) == 84 && offsetof(CELDRAWGL, fPose) == 88 &&
 	sizeof(CELDRAWGL) == sizeof(DRAWGL), "CELDRAWGL must match the GLSL CELDRAW struct");
@@ -322,6 +333,9 @@ extern GLint glslBlipCurrentTime;
 extern GLint glslBlipDtFrame;
 extern GLint glslBlipCameraMat;
 extern GLint glslBlipAlphaPass;
+#ifdef CANE_MULTIPLAYER
+extern GLint glslBlipAuraColor;
+#endif
 extern GLuint glslLsmShadow;
 extern GLuint glslLsmDiffuse;
 extern GLuint glslFogType;

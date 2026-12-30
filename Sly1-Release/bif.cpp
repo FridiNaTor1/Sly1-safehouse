@@ -1,4 +1,9 @@
 #include "bif.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "sw.h"
+#include "puffer.h"
+#endif
 #include "so.h"
 #include "aseg.h"
 #include "spliceobj.h"
@@ -2522,6 +2527,9 @@ CRef RefOpScheduleCallback(int argc, CRef* argv, CFrame* pframe)
     auto callNode = PpairNew();
 
     callback->m_ref.SetPair(timeNode);
+#ifdef CANE_MULTIPLAYER
+    RecordSwScheduledCallbackInitiator(timeNode);
+#endif
 
     const float dtCallback = RefAsF32(argv[0]);
 
@@ -2629,6 +2637,18 @@ CRef RefOpObjectOption(int argc, CRef* argv, CFrame* pframe, BIFK bifk)
 
     auto ApplyObjectOption = [&](BASIC* pbasic) -> CRef
         {
+#ifdef CANE_MULTIPLAYER
+            // Authored scripts cache Sly/prop references at level load. Resolve
+            // them at use time, when the triggering player is finally known.
+            if (pbasic && FIsBasicDerivedFrom(pbasic, CID_LO))
+                pbasic = cane::coop::ownedScriptReference(static_cast<LO*>(pbasic));
+            // Piranha's shooting/return controller belongs to the selected
+            // boat; its mission coordinator (retail option 0x421) remains
+            // shared. A scoped source lookup must not replace this read with
+            // a cloned boat's deliberately absent mission SMA.
+            if(pbasic && optid==0x421 && FIsBasicDerivedFrom(pbasic,CID_PUFFER) &&
+                cane::coop::playersActive() && g_ppuffer)pbasic=g_ppuffer;
+#endif
             // A failed object lookup is a valid input to GetO.  RefGetOption
             // maps it to TAGK_None, matching splice's optional-object usage.
             if (bifk == BIFK_GetO)
@@ -2771,6 +2791,10 @@ CRef RefOpFindObject(int argc, CRef* argv, CFrame* pframe)
     LO* basis = RefAsLo(argv[1]);
     const GRFFSO grffso = basis != nullptr ? static_cast<GRFFSO>(0x101) : static_cast<GRFFSO>(0x105);
     LO* object = PloFindSwObject(g_psw, grffso, oid, basis);
+#ifdef CANE_MULTIPLAYER
+    if (!basis || (object && FIsBasicDerivedFrom(object,CID_ALO) && cane::coop::registeredPlayerAvatar(static_cast<ALO*>(object))))
+        object=cane::coop::ownedScriptReference(object);
+#endif
     return RefFromBasic(static_cast<BASIC*>(object));
 }
 

@@ -1,4 +1,18 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/objectives_engine.h"
+#include "network/authority.h"
+#endif
 #include "jt.h"
+#ifdef CANE_MULTIPLAYER
+#include "platform/movement_math.h"   // (what a guest computes ahead must be bit for bit what the game does)
+#endif
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#endif
+#ifdef CANE_MULTIPLAYER
+#include "network/player_model_renderer.h"
+#endif
 #include <optional>
 #include "pzo.h"
 #include "rail.h"
@@ -517,6 +531,14 @@ void PresetJtAccelBase(JT* pjt)
 {
     SMPA smpaSpin = s_smpaSpin;
 
+#ifdef CANE_MULTIPLAYER
+    const auto spin = cane::movement::playerSpin(pjt->jts == 1, glm::length(pjt->xf.v), pjt->uJoyDeflect,
+        { s_smpaSpin.svFast, s_smpaSpin.svSlow, s_smpaSpin.dtFast, s_smpaSpin.sdvMax },
+        { s_smpaSpinRun.svFast, s_smpaSpinRun.svSlow, s_smpaSpinRun.dtFast, s_smpaSpinRun.sdvMax },
+        { s_clqSvToUSpin.g0, s_clqSvToUSpin.g1, s_clqSvToUSpin.g2 },
+        { s_clqUDeflectToUSpin.g0, s_clqUDeflectToUSpin.g1, s_clqUDeflectToUSpin.g2 });
+    smpaSpin = { spin.fast, spin.slow, spin.time, spin.acceleration };
+#else
     if (pjt->jts == 1)
     {
         const float speed = glm::length(pjt->xf.v);
@@ -534,6 +556,7 @@ void PresetJtAccelBase(JT* pjt)
         smpaSpin.dtFast = glm::mix(s_smpaSpin.dtFast, s_smpaSpinRun.dtFast, uSpin);
         smpaSpin.sdvMax = glm::mix(s_smpaSpin.sdvMax, s_smpaSpinRun.sdvMax, uSpin);
     }
+#endif
 
     glm::vec3 normalTilt{};
     const float tiltTarget = RadBetweenVectors(&pjt->xf.mat[2], &pjt->matTarget[2], &normalTilt);
@@ -752,6 +775,13 @@ void UpdateJtInternalXps(JT* pjt)
     FreeSwXpList(pjt->psw, pjt->pxpInternal);
     pjt->pxpInternal = nullptr;
 
+#ifdef CANE_MULTIPLAYER
+    // A replica presents its owner's attachment state (pipe, rail, spire,
+    // edge) without the native ppipeCur/prailCur/pspireCur/psoEdgeCur
+    // pointers; its pose is replicated, so it holds no attachment contacts.
+    if (cane::coop::onlineReplicaPose(pjt) || cane::coop::onlineScriptedFollowerPose(pjt))
+        return;
+#endif
 
     if (pjt->jts == 7)
     {
@@ -1533,6 +1563,10 @@ void ThrowJt(JT* pjt, glm::vec3* pposTarget, float angVert, float uSteer)
     if (uSteer == 0.0f)
         pjt->fCanBoost = 0;
 
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineEntranceLaunch(pjt);
+    cane::coop::recordOnlineContact(pjt,pjt,"throw");
+#endif
 }
 
 void UnhookJt(JT* pjt)
@@ -1616,10 +1650,16 @@ void RenderJtAll(JT* pjt, CM* pcm, RO* pro)
     // Keep Sly visible while the enter/exit ASEGs play.  The binocular mask
     // replaces him only during the active peek substate.
     bool hideForPeek = pjt->jts == JTS_Peek && pjt->jtbs == JTBS_Peek_Peek;
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive() && !cane::coop::onlineSpeedrunnerActive()) hideForPeek=cane::coop::hideOnlinePlayerBody(pjt);
+#endif
     bool worldMapBlocksRender = g_wmc.pwmCurrent != nullptr && static_cast<unsigned int>(g_wmc.pwmCurrent->wms + ~WMS_Appearing) <= 1;
 
     if (!hideForPeek && !worldMapBlocksRender)
     {
+#ifdef CANE_MULTIPLAYER
+        if (!cane::coop::queueOnlinePlayerModel(pjt,pcm,pro))
+#endif
         RenderAloAll(pjt, pcm, pro);
         pjt->paloRightHand->fHidden = 0;
     }
@@ -1684,6 +1724,13 @@ void RenderJtSelf(JT* pjt, CM* pcm, RO* pro)
 
     if (pjt->jts == 3)
     {
+#ifdef CANE_MULTIPLAYER
+        // Replicas already present their evaluated hand/tool targets. They
+        // do not own the host's hook controller or its native phndCur pointer.
+        // Re-running native hang IK here both overwrites that presentation
+        // and dereferences a missing hook when any teammate starts swinging.
+        if (!cane::coop::onlineReplicaPose(pjt) && !cane::coop::onlineScriptedFollowerPose(pjt))
+#endif
         UpdateJtHangIkGoals(pjt);
     }
 
@@ -1744,6 +1791,10 @@ void AdjustJtXps(JT* pjt)
                 BASIC* pbasicOther = pxp->axpd[iOther].psoRoot;
 
                 if (pbasicOther != nullptr && (FIsBasicDerivedFrom(pbasicOther, CID_DART)
+#ifdef CANE_MULTIPLAYER
+                    || (cane::coop::onlineEngineActive() && FIsBasicDerivedFrom(pbasicOther,CID_JT) &&
+                        cane::coop::playerOwner(static_cast<JT*>(pbasicOther)))
+#endif
                     ))
                 {
                     ppxp = &pxp->pxpNext;
@@ -1970,6 +2021,14 @@ void GetJtCpdefi(JT* pjt, float dt, CPDEFI* pcpdefi)
     if (pjt->fLockBase == 0)
     {
         bool replicatedPipe=false;
+#ifdef CANE_MULTIPLAYER
+        replicatedPipe=pjt->replicaTraversalCamera==1 && jts==7;
+        if (replicatedPipe) {
+            pcpdefi->posBase=pjt->xf.posWorld+pjt->replicaCameraOffset;
+            pcpdefi->vBase=pjt->replicaCameraVelocity;
+            pjt->zBaseTarget=pcpdefi->posBase.z-125.f;
+        }
+#endif
         if (!replicatedPipe && jts == 7 && pjt->ppipeCur && pjt->ppipeCur->pcrv)
         {
             PIPE* ppipe = pjt->ppipeCur;
@@ -2001,6 +2060,11 @@ void GetJtCpdefi(JT* pjt, float dt, CPDEFI* pcpdefi)
         else if (!replicatedPipe)
         {
             bool replicatedHook=false;
+#ifdef CANE_MULTIPLAYER
+            replicatedHook=pjt->replicaTraversalCamera==2 && jts==3;
+            if (replicatedHook)
+                pjt->zBaseTarget=(pjt->xf.posWorld+pjt->replicaCameraOffset).z+DZ_JtBaseTargetHang;
+#endif
             if (!replicatedHook && jts == 3 && pjt->phndCur)
             {
                 glm::vec3 posHandle(0.0f);
@@ -2452,6 +2516,9 @@ void UpdateJtActive(JT* pjt, JOY* pjoy, float dt)
     // L1 advances one voice line and R1 finishes the complete dialog.
     // Camera policies suppress these inputs while active.
     if (
+#ifdef CANE_MULTIPLAYER
+        !cane::coop::onlineDialogueButtons(pjoy) &&
+#endif
         FActiveCplcy(&g_pcm->cpman) == 0)
     {
         JOY* pjoyDialog = (g_grfjoyt & 4U) != 0 ? &g_joy : &g_joyZero;
@@ -2793,6 +2860,9 @@ void UpdateJtActive(JT* pjt, JOY* pjoy, float dt)
                 const bool fOverlayFinished =
                     pjt->jtbs == JTBS_Peek_Peek &&
                     (g_binoc.binocs == BINOCS_None || fDialogCalling)
+#ifdef CANE_MULTIPLAYER
+                    && !cane::coop::onlineEngineActive()
+#endif
                     ;
 
                 if ((fPeek || fOverlayFinished) &&
@@ -2986,6 +3056,10 @@ void UpdateJt(JT* pjt, float dt)
             ConvertAloPos(pjt->psoEdgeCur, nullptr, &pjt->posEdgeLocal, &posEdgeWorld);
 
             if (!FCheckJtEdgeGrab(pjt, pjt->psoEdgeCur, &posEdgeWorld, pjt->xpkEdge, pjt->pvEdge, &pjt->normalEdgeCur)
+#ifdef CANE_MULTIPLAYER
+                // A teammate's avatar on the host hangs while its owner hangs.
+                && !cane::coop::onlineOwnerHolds(pjt, 8)
+#endif
                 )
             {
                 SetJtJts(pjt, 2, 2);
@@ -3257,6 +3331,21 @@ void EnableJtActadj(JT* pjt, int grfjta)
 void SetJtJts(JT* pjt, int jts, int jtbs)
 {
     if (pjt->jts == jts && pjt->jtbs == jtbs) return;
+#ifdef CANE_MULTIPLAYER
+    const bool carriedBarrelBefore = FOccupiedBarrelPlayers(pjt,nullptr);
+#endif
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext stateOwner(pjt);
+    if (cane::coop::onlineEngineActive()) {
+        // Hold the exclusive reservation through landing in the barrel.
+        // Native basket exit retracts the clip before detaching its barrel.
+        // Detaching earlier makes the clip's parent-local channel write into
+        // world space, throwing the barrel toward the world origin.
+        if (!((jts==2 && jtbs==4) || (jts==6 && pjt->jthk==2)) &&
+            (!pjt->phbsk || pjt->phbsk->hbsks!=HBSKS_InUse))
+            ReleasePlayerHbsk(pjt);
+    }
+#endif
 
     float tLocal = 0.0f, svtLocal = 1.0f;
 
@@ -3486,6 +3575,12 @@ void SetJtJts(JT* pjt, int jts, int jtbs)
             case 12:
             RevokeCmPolicy(g_pcm, 15, CPP_LookAround, &g_pcm->cplook,
                 pjt, nullptr);
+#ifdef CANE_MULTIPLAYER
+            // Online the binocucom overlay is each machine's own presentation
+            // (pushed and popped by the engine for its local player). Another
+            // player's Sly leaving its peek must not pop this machine's UI.
+            if (cane::coop::onlineEngineActive()) break;
+#endif
 
             if (g_binoc.fActive != 0)
                 PopUiActiveBlot(&g_ui);
@@ -3963,6 +4058,9 @@ void SetJtJts(JT* pjt, int jts, int jtbs)
             break;
 
             case 34:
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::onlineEngineActive()) break;
+#endif
             SetMvgkRvol(1.0f, 5, 0);
             SetMvgkRvol(1.0f, 5, 1);
             break;
@@ -4354,10 +4452,16 @@ void SetJtJts(JT* pjt, int jts, int jtbs)
             case 33:
             if (pjt->pasegPeekEnter != nullptr)
                 pasegbl = (ASEGBL*)pjt->pasegPeekEnter;
+#ifdef CANE_MULTIPLAYER
+            if (!cane::coop::onlineEngineActive())
+#endif
             SetCmPolicy(g_pcm, CPP_LookAround, &g_pcm->cplook, pjt, nullptr);
             break;
 
             case 34:
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::onlineEngineActive()) break;
+#endif
             SetMvgkRvol(0.6f, 5, 0);
             SetMvgkRvol(0.6f, 5, 1);
             StartCplookSound(&g_pcm->cplook);
@@ -4370,6 +4474,9 @@ void SetJtJts(JT* pjt, int jts, int jtbs)
             case 35:
             if (pjt->pasegPeekExit != nullptr)
                 pasegbl = (ASEGBL*)pjt->pasegPeekExit;
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::onlineEngineActive()) break;
+#endif
             RevokeCmPolicy(g_pcm, 15, CPP_LookAround, &g_pcm->cplook, pjt, nullptr);
             SetCmCut(g_pcm, 0);
             break;
@@ -4532,6 +4639,13 @@ void SetJtJts(JT* pjt, int jts, int jtbs)
     if (pjt->jtbs != jtbs) { pjt->jtbs = jtbs; pjt->tJtbs = g_clock.t; }
 
     ChooseJtPhys(pjt);
+#ifdef CANE_MULTIPLAYER
+    // Teammate filtering is cached on the physical root. Reparenting the
+    // barrel updates its leaf, but cannot invalidate Sly's cached pairs.
+    if (cane::coop::onlineEngineActive() &&
+        carriedBarrelBefore != FOccupiedBarrelPlayers(pjt,nullptr))
+        RecalcSwOxfFilterForObject(pjt->psw,pjt);
+#endif
     EnableJtActadj(pjt, grfjta);
     if (sfxid != -1) StartSound((SFXID)sfxid, nullptr, nullptr, &pjt->xf.posWorld, 3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);
     if (fKeepAseg) return;
@@ -4610,9 +4724,15 @@ ALO* PaloAbsorbWkr(WKR* pwkr, int cpaloIgnore, ALO** apaloIgnore)
         // class-specific table through the shorter VTALO view can resolve the
         // slot as null, so dispatch the decoy override explicitly.
         std::optional<bool> hunt;
+#ifdef CANE_MULTIPLAYER
+        hunt=cane::coop::onlinePropHuntWhack(palo,pwkr);
+#endif
         // Personal contact/recoil is immediate. Shared damage and scripts
         // remain on the host; do not invoke a target's gameplay callbacks here.
         const bool fAbsorbed =
+#ifdef CANE_MULTIPLAYER
+            cane::coop::onlineOwnedSimulationTick() ? pwkr->grfic!=0 :
+#endif
             hunt ? *hunt :
             palo->pvtlo->cid == CID_DECOY
                 ? FAbsorbDecoyWkr(reinterpret_cast<DECOY*>(palo), pwkr)
@@ -4676,6 +4796,9 @@ void UpdateJtEffect(JT* pjt)
         return;
     }
 
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlinePropHuntSwing(pjt,psoEffect,grftak);
+#endif
     std::vector<WKR> workers;
     workers.reserve(64);
 
@@ -4695,6 +4818,16 @@ void UpdateJtEffect(JT* pjt)
                 GetXfmPos(reinterpret_cast<XFM*>(ptarget), &posTarget);
 
                 bool fHit = CsbiIntersectSphereBsp(&posTarget, ptarget->sRadiusTarget, psoEffect->bspc.cbspFull, psoEffect->bspc.absp.data(), nullptr, &psoEffect->geomWorld, 1, &sbi) > 0;
+#ifdef CANE_MULTIPLAYER
+                // A remote owner's attack also hits the target where that
+                // owner saw it (host lag compensation).
+                if (const auto posSeen = cane::coop::onlineAttackTargetSeen(pjt, ptarget, fHit); posSeen && !fHit)
+                {
+                    glm::vec3 posView = *posSeen;
+                    fHit = CsbiIntersectSphereBsp(&posView, ptarget->sRadiusTarget, psoEffect->bspc.cbspFull, psoEffect->bspc.absp.data(), nullptr, &psoEffect->geomWorld, 1, &sbi) > 0;
+                    if (fHit) cane::coop::onlineAttackCompensated(pjt, ptarget);
+                }
+#endif
                 if (fHit)
                 {
                     WKR worker{};
@@ -4736,9 +4869,40 @@ void UpdateJtEffect(JT* pjt)
         CalculateAloMovement(pxp->axpd[ixpdEffect].psoLeaf, nullptr, worker.pos, &worker.v, nullptr, nullptr, nullptr);
 
         worker.gSort = glm::dot(psoEffect->xf.matWorld[0], worker.pos);
+#ifdef CANE_MULTIPLAYER
+        cane::coop::onlineAttackContact(pjt, pxp->axpd[ixpdOther].psoLeaf, grftak);
+#endif
         workers.push_back(worker);
     }
 
+#ifdef CANE_MULTIPLAYER
+    // Objects a remote owner's attack touched on its own screen that this
+    // step missed (host lag compensation), absorbed like a native contact.
+    std::vector<LO*> claimed;
+    for (SO* pso : cane::coop::onlineAttackClaims(pjt, psoEffect, grftak))
+    {
+        if (workers.size() >= 64)
+            break;
+        const bool fFound = std::any_of(workers.begin(), workers.end(), [&](const WKR& w)
+        {
+            const LO* plo = w.ploTarget;
+            const ALO* palo = static_cast<const ALO*>(plo);
+            return plo == pso || (palo->paloRoot != nullptr && palo->paloRoot == pso);
+        });
+        if (fFound)
+            continue;
+        WKR worker{};
+        worker.ploSource = pjt;
+        worker.ploTarget = pso;
+        worker.sftMax = pjt->m * 1000.0f;
+        worker.grftak = grftak;
+        worker.pos = pso->xf.posWorld;
+        CalculateAloMovement(psoEffect, nullptr, worker.pos, &worker.v, nullptr, nullptr, nullptr);
+        worker.gSort = glm::dot(psoEffect->xf.matWorld[0], worker.pos);
+        workers.push_back(worker);
+        claimed.push_back(pso);
+    }
+#endif
 
     std::sort(workers.begin(), workers.end(), [](const WKR& lhs, const WKR& rhs)
     {
@@ -4751,6 +4915,10 @@ void UpdateJtEffect(JT* pjt)
 
         if (paloAbsorbed == nullptr)
             continue;
+#ifdef CANE_MULTIPLAYER
+        if (std::find(claimed.begin(), claimed.end(), worker.ploTarget) != claimed.end())
+            cane::coop::onlineAttackClaimHit(pjt, paloAbsorbed);
+#endif
 
         // Retail UpdateJtEffect uses these raw release masks and states.  Do
         // not substitute the proto FTAK/JTS/JTCS enum names here: their value
@@ -4872,6 +5040,9 @@ void GetJtDiapi(JT* pjt, DIALOG* pdialog, DIAPI* pdiapi)
 
 void PlayJtDialog(JT* pjt, DIALOG* pdialog)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::startOnlineDialogue(pdialog, pjt)) return;
+#endif
     if (static_cast<uint32_t>(pdialog->dialogk + DIALOGK_Nil) < 2U)
     {
         g_binoc.pdialogPlaying = pdialog;
@@ -4953,8 +5124,17 @@ void UpdateJtPendingInteractions(JT* pjt)
     // than SO. Reading a SO root link here interpreted its prize state bytes
     // as a pointer and prevented the key interaction from ever completing.
     if (FIsBasicDerivedFrom(psoPending,CID_KEY)) {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive()) {
+            cane::coop::collectOnlineAuthoredKey(static_cast<KEY*>(psoPending),pjt);
+            return;
+        }
+#endif
         SetKeyDprizes(static_cast<KEY*>(psoPending),DPRIZES_Collect);
     } else if (FIsBasicDerivedFrom(psoPending,CID_GOLD)) {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineReplicaActive()) return;
+#endif
         SetGoldDprizes(static_cast<GOLD*>(psoPending),DPRIZES_Collect);
     } else if (FIsBasicDerivedFrom(psoPending,CID_SO)) {
         auto* body=static_cast<SO*>(psoPending);
@@ -4964,6 +5144,9 @@ void UpdateJtPendingInteractions(JT* pjt)
 
 void TriggerJtLockg(JT* pjt, LOCKG* plockg)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::recordOnlineContact(plockg, pjt, "lockg");
+#endif
     if (pjt->jts == 9)
         return;
 

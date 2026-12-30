@@ -16,6 +16,10 @@
 #include "debug.h"
 #include "Input.h"
 #include "content.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/lifecycle.h"
+#include "network/engine.h"
+#endif
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/frame.h"
 #include "safehouse/launcher.h"
@@ -924,6 +928,17 @@ void SetPromptPrk(PROMPT* pprompt)
 
             switch (response)
             {
+#ifdef CANE_MULTIPLAYER
+                case RESPK_Respawn:
+                include = cane::coop::onlineEngineActive();
+                break;
+
+                case RESPK_ForcePause:
+                case RESPK_ForceSafehouse:
+                include = cane::coop::onlineEngineActive() && cane::coop::onlineHost() && !cane::coop::onlineSpeedrunnerActive();
+                break;
+
+#endif
                 case RESPK_Map:
                 include = g_wmc.pwmCurrent != nullptr;
                 break;
@@ -960,6 +975,15 @@ void SetPromptPrk(PROMPT* pprompt)
                 }
 
                 case RESPK_ExitLevel:
+#ifdef CANE_MULTIPLAYER
+                // The retail exit warps the whole party at once. Online, the safehouse vote (and the host's forced
+                // return) replace it.
+                if (cane::coop::onlineEngineActive())
+                {
+                    include = false;
+                    break;
+                }
+#endif
                 if (g_pgsCur->gameWorldCur == GAMEWORLD_Intro)
                 {
                     include = false;
@@ -999,6 +1023,14 @@ void SetPromptPrk(PROMPT* pprompt)
                 include = g_ui.uisPlaying == UIS_Attract;
             else if (response == RESPK_SaveGame)
                 include = g_ui.uisPlaying != UIS_Attract;
+#ifdef CANE_MULTIPLAYER
+            // The launcher chooses the campaign and the host saves it by itself; the slot menus cannot replace it while
+            // others are connected. Streamer mode hides the room code.
+            if (response == RESPK_SaveGame || response == RESPK_LoadGame)
+                include = false;
+            else if (response == RESPK_StreamerMode)
+                include = cane::coop::onlineEngineActive();
+#endif
 
             if (include &&prd.crespk < static_cast<int>(std::size(s_arespkOptionsMenu)))
                 prd.arespk[prd.crespk++] = response;
@@ -1425,6 +1457,17 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
     if (promptResponses != nullptr && pprompt->irespk >= 0 && pprompt->irespk < promptResponseCount)
         response = promptResponses[pprompt->irespk];
 
+#ifdef CANE_MULTIPLAYER
+    if (response == RESPK_SaveGame || response == RESPK_LoadGame)
+        return;
+    if (response == RESPK_Respawn && !cane::coop::onlineRecoveryAllowed())
+    {
+        StartSound(static_cast<SFXID>(123), nullptr, nullptr, nullptr, 3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);
+        return;
+    }
+    if (cane::coop::onlinePromptResponse(pprompt->prk, response))
+        return;
+#endif
     if (response == RESPK_Back)
     {
         CancelPrompt(pprompt);
@@ -2113,6 +2156,12 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
                 rebuildPromptKeepingSelection();
                 return;
 
+#ifdef CANE_MULTIPLAYER
+                case RESPK_StreamerMode:
+                cane::coop::setStreamerMode(!cane::coop::streamerMode());
+                rebuildPromptKeepingSelection();
+                return;
+#endif
 
 				case RESPK_CutsceneSkipControls:
 #if defined(CANE_SAFEHOUSE)
@@ -2351,6 +2400,10 @@ void HidePrompt(PROMPT* pprompt)
 
 const char* AchzFromRespk(RESPK respk)
 {
+#ifdef CANE_MULTIPLAYER
+	if (const char* pchz = cane::coop::onlineMenuLabel(respk))
+		return pchz;
+#endif
 #if defined(CANE_SAFEHOUSE)
 	if (const char* pchz = PchzShRespk(respk))
 		return pchz;
@@ -2439,6 +2492,24 @@ void OnPromptActive(PROMPT* pprompt, int fActive)
     if (pprompt->fActive == fActive)
         return;
 
+#ifdef CANE_MULTIPLAYER
+    // (online, the menu is this player's alone: the world goes on)
+    if (cane::coop::onlineEngineActive())
+    {
+        pprompt->fActive = fActive;
+        if (fActive)
+        {
+            pprompt->pvtblot->pfnShowBlot(pprompt);
+            g_joy.StartJoySelection();
+        }
+        else
+        {
+            HandlePromptPrkTransition(pprompt, pprompt->prk, PRK_Nil);
+            pprompt->pvtblot->pfnHideBlot(pprompt);
+        }
+        return;
+    }
+#endif
     const int levelId = (g_pgsCur->gameWorldCur << 8) | g_pgsCur->worldLevelCur;
 
     if (fActive != 0 && g_fMouseCamera && g_gl.window != nullptr)
@@ -2506,6 +2577,10 @@ void ExitOrRestartLevelFromPrompt(PROMPT* pprompt, int fRestartLevel, WIPEK wipe
     if (pprompt == nullptr || g_pgsCur == nullptr)
         return;
 
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::handleOnlineRetry(fRestartLevel != 0))
+        return;
+#endif
     SetPrompt(pprompt, PRP_Basic, PRK_Nil);
 
     const int levelId = (static_cast<int>(g_pgsCur->gameWorldCur) << 8) | static_cast<int>(g_pgsCur->worldLevelCur);
@@ -3196,6 +3271,10 @@ void DrawPrompt(PROMPT* pprompt)
         const bool selected = i == pprompt->irespk;
 
         glm::vec4 color = selected ? GetSelectedColor(pulse) : responseColor;
+#ifdef CANE_MULTIPLAYER
+        if (promptResponses[i] == RESPK_Respawn && !cane::coop::onlineRecoveryAllowed())
+            color = glm::vec4(0.4f, 0.4f, 0.4f, color.a);
+#endif
         const float selectionScale = selected ? 1.0f + (1.0f - pulse) * 0.1f : 1.0f;
         const float itemScaleX = responseScaleX * selectionScale;
         const float itemScaleY = responseScaleY * selectionScale;

@@ -156,6 +156,14 @@ void UpdateTurret(TURRET* pturret, float dt)
     UpdatePo(pturret, dt);
 
     JT* pjt = pturret->pjt;
+#ifdef CANE_MULTIPLAYER
+    // Load bound the host's Sly. Watch the player at the controls, otherwise
+    // the nearest one.
+    if (cane::coop::onlineHost() && pturret->pmurray == nullptr) {
+        const auto owner = cane::coop::playerOwner(pturret);
+        pjt = owner ? cane::coop::playerActor(owner) : PjtNearestPlayer(pturret);
+    }
+#endif
 
     if (pjt == nullptr)
         return;

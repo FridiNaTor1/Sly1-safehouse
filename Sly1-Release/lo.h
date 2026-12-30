@@ -126,6 +126,11 @@ struct MQ
     MSGID msgid;
     std::shared_ptr <CPair> pvCallbackData;
     std::shared_ptr <MQ> pmqNext;
+#ifdef CANE_MULTIPLAYER
+    // Runtime-only attribution; MQ is never serialized or transmitted.
+    uint32_t initiator = 0;
+    uint64_t initiatorLifetime = 0;
+#endif
 };
 
 // Merge

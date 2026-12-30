@@ -28,6 +28,9 @@ struct CELDRAW
     int   fPose;
     int   pad0;
     vec4  pad1;
+#ifdef CANE_MULTIPLAYER
+    vec4  pad2;
+#endif
 };
 
 layout(std430, binding = 1) restrict readonly buffer DRAWBLK

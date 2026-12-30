@@ -21,6 +21,11 @@
 #include "safehouse/prompt_glyphs.h"
 #endif
 #include "../platform/platform.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "network/command_line.h"
+#endif
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/frame.h"
 #include "safehouse/skipcut.h"
@@ -174,7 +179,15 @@ void RunGameFrame()
         return;
 
     s_runningFrame = true;
+#ifdef CANE_MULTIPLAYER
+    // Online the session reads the input, steps the world, plays the movies and paces the frames; this function draws.
+    // (it may leave a frame by an exception, which the session answers with a new start of the level)
+    struct FrameEnd { ~FrameEnd() { s_runningFrame = false; } } frameEnd;
+    const bool fOnline = cane::coop::onlineEngineActive();
+    const bool fBlind = fOnline && cane::coop::onlinePropHuntBlind();
+#else
     constexpr bool fOnline = false, fBlind = false;
+#endif
 
     // Retail leaves the movie queued while the outgoing wipe is visible.
     // Once the screen reaches black, play the movie before executing the
@@ -285,6 +298,11 @@ void RunGameFrame()
 #endif
     if (g_psw != nullptr)
     {
+#ifdef CANE_MULTIPLAYER
+        if (fOnline)
+            cane::coop::prepareOnlineFrame();
+        else
+#endif
         {
         UpdateUi(&g_ui);
         UpdateGameState(g_clock.dt);
@@ -378,10 +396,21 @@ void RunGameFrame()
         glDrawArrays(GL_TRIANGLES, 0, 6);
         }
 
+#ifdef CANE_MULTIPLAYER
+        cane::coop::drawNameplates();
+        cane::coop::finishOnlineFrame();
+#endif
         ImGui::Render();
         GuiRendererRender(ImGui::GetDrawData());
     }
+#ifdef CANE_MULTIPLAYER
+    cane::coop::captureOnlineFrame();
+    const auto tSwap = std::chrono::steady_clock::now();
+#endif
     cane::gl::SwapBuffers(g_gl.window);
+#ifdef CANE_MULTIPLAYER
+    g_swapSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - tSwap).count();
+#endif
     if (!fOnline)
     {
 #if defined(CANE_SAFEHOUSE)
@@ -665,6 +694,21 @@ void ShutdownLiveResizeWindowProc()
 #endif
 }
 
+#ifdef CANE_MULTIPLAYER
+double g_swapSeconds = 0;
+void DrawGameFrame() { RunGameFrame(); }
+void HookGameWindow(bool fInstall)
+{
+#ifdef _WIN32
+	if (fInstall)
+		InstallLiveResizeWindowProc();
+	else
+		ShutdownLiveResizeWindowProc();
+#else
+	(void)fInstall;
+#endif
+}
+#endif
 
 int RunApplication(const std::vector<std::string>& arguments)
 {
@@ -677,11 +721,21 @@ int RunApplication(const std::vector<std::string>& arguments)
 			return musicResult;
 		// (SafeHouse: the mods' options, mods.h; a tool option runs instead of the game)
 		std::vector<std::string> runtimeArguments = arguments;
+#ifdef CANE_MULTIPLAYER
+		// (--multiplayer, --session-control and the like; the options that need no game data answer here)
+		if (const int result = cane::coop::takeMultiplayerArguments(runtimeArguments); result >= 0)
+			return result;
+#endif
 		TakeModArguments(runtimeArguments);
 		cane::ConfigureRuntime(runtimeArguments);
         RefreshContentPackage(cane::DataDirectory());
 		if (const int toolResult = StartMods(); toolResult >= 0)
 			return toolResult;
+#ifdef CANE_MULTIPLAYER
+		// (a session started by ThiefRush's launcher; -1: none, the game runs as always)
+		if (const int result = cane::coop::runMultiplayer(); result >= 0)
+			return result;
+#endif
 		ShSpeedrunInit();   // (safehouse/shadownet.h: the launcher's speedrunner mode)
 		if (FShArgument("--gl-selftest"))
 			return ShGlSelfTest();

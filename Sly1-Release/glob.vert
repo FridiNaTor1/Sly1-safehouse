@@ -144,6 +144,9 @@ struct DRAW
     uint  grfshadowTest;
     vec4  subGlobSphere; // subGlobPosCenter, subGlobRadius
     uvec4 ashadow[2];
+#ifdef CANE_MULTIPLAYER
+    vec4  outfitColor;
+#endif
 };
 
 layout(std430, binding = 0) restrict readonly buffer ROBLK
@@ -262,6 +265,9 @@ layout(location = 8)  flat out vec2  vDarkenAlpha;
 layout(location = 9)  flat out ivec4 vDrawFlags;
 layout(location = 10) flat out uvec3 vShadowList;
 layout(location = 11) out float fogIntensity;
+#ifdef CANE_MULTIPLAYER
+layout(location = 12) flat out vec4 vOutfitColor;
+#endif
 
 void ApplyWarp(inout vec4 vLocal, inout vec2 uvLocal);
 void ApplyPoses(inout vec4 positionLocal, inout vec3 normalLocal);
@@ -315,6 +321,9 @@ void main()
 
     vProjectedVolumeColor = draw.projectedVolumeColor;
     vDarkenAlpha = vec2(op.darken, op.uAlpha);
+#ifdef CANE_MULTIPLAYER
+    vOutfitColor = draw.outfitColor;
+#endif
 
     vec4 positionLocal = vec4(vertex, 1.0);
     normalLocal = normal;

@@ -10,10 +10,18 @@
 #include "hnd.h"
 #include "steprun.h"
 #include "actadj.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 #include "stepside.h"
 #include "stepcane.h"
 #include "stephang.h"
 #include "stepguard.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "network/custom_map_runtime.h"
+#endif
 int JtbsChooseJtHide(JT* pjt, LO* ploForce, int* pjthk)
 {
     int hideType = -1;
@@ -69,6 +77,9 @@ int JtbsChooseJtHide(JT* pjt, LO* ploForce, int* pjthk)
 
     for (HBSK* phbsk = g_dlHbsk.phbskFirst; phbsk != nullptr; phbsk = phbsk->dleHbsk.phbskNext)
     {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive() && !FCanUseHbsk(phbsk,pjt)) continue;
+#endif
         const float distance = std::abs(glm::distance(phbsk->xf.posWorld, pjt->xf.posWorld) - phbsk->sFlattenRadius);
 
         if (distance < distanceBest || phbsk == ploForce)
@@ -134,6 +145,10 @@ int JtbsChooseJtHide(JT* pjt, LO* ploForce, int* pjthk)
                 pcrv, &posJtLocal, nullptr, &posClosestLocal, nullptr, nullptr, &sPipe);
 
         ConvertAloPos(ppipe->paloParent, nullptr, &posClosestLocal, &posClosestWorld);
+#ifdef CANE_MULTIPLAYER
+        if (!cane::coop::customMapPipeReachable(ppipe, pjt->xf.posWorld, posClosestWorld))
+            continue;
+#endif
 
         const float score = glm::distance(posClosestWorld, pjt->xf.posWorld) - 250.0f;
         const bool forced = reinterpret_cast<LO*>(ppipe) == ploForce;
@@ -157,6 +172,10 @@ int JtbsChooseJtHide(JT* pjt, LO* ploForce, int* pjthk)
         const float distance = glm::distance(posVault, pjt->xf.posWorld);
 
         bool available = true;
+#ifdef CANE_MULTIPLAYER
+        const auto vaultOwner = cane::coop::playerOwner(pjt->psw->pvault);
+        available = !vaultOwner || vaultOwner == cane::coop::playerOwner(pjt);
+#endif
         if (available && (distance < S_JtVaultTrigger || pjt->psw->pvault == ploForce))
         {
             hideType = 5;
@@ -820,6 +839,10 @@ int JtbsChooseJtLanding(JT* pjt, LO* ploForce)
             pcrv->pvtcrv->pfnFindCrvClosestPointAll(pcrv, &posJtLocal, nullptr, &posClosestLocal, nullptr, nullptr, &sClosest);
 
         ConvertAloPos(ppipe->paloParent, nullptr, &posClosestLocal, &posClosestWorld);
+#ifdef CANE_MULTIPLAYER
+        if (!IsForced(ppipe) && !cane::coop::customMapPipeReachable(ppipe, pjt->xf.posWorld, posClosestWorld))
+            continue;
+#endif
 
         const float dzPipe = pjt->xf.pos.z - posClosestWorld.z;
         const float distSqPipe = glm::distance2(pjt->xf.posWorld, posClosestWorld);
@@ -1569,6 +1592,16 @@ void UpdateJtActiveHide(JT* pjt, JOY* pjoy)
     }
     }
 
+#ifdef CANE_MULTIPLAYER
+    // A teammate's avatar on the host stands, sidesteps, peeks or runs along
+    // its rail as its owner did, within the attachment both hold.
+    int jtbsOwner = -1;
+    float dsOwner = 0.0f;
+    if (jts == JTS_Hide && jtbs >= JTBS_ReleaseHideStand && jtbs <= JTBS_ReleaseHideRun &&
+        cane::coop::onlineOwnerLocomotion(pjt, JTS_Hide, &jtbsOwner, &dsOwner) &&
+        jtbsOwner >= JTBS_ReleaseHideStand && jtbsOwner <= JTBS_ReleaseHideRun)
+        jtbs = jtbsOwner;
+#endif
     SetJtJts(pjt, jts, jtbs);
 }
 

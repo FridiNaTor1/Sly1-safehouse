@@ -8,6 +8,11 @@
 #include "acrbl.h"
 #include "acrb.h"
 #include "acrc.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+#include "po.h"
+#endif
 
 ASEG* NewAseg()
 {
@@ -521,6 +526,21 @@ void PostAsegLoadCallback(ASEG* paseg, MSGID msgid, void* pvData)
 
 void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLocal, float svtLocal, GRFAPL grfapl, ASEGA** ppasega)
 {
+#ifdef CANE_MULTIPLAYER
+    const bool ownedVault=cane::coop::onlineEngineActive() && paloAsegRoot &&
+        paloAsegRoot->pvtlo->cid==CID_VAULT && cane::coop::playerOwner(paloAsegRoot);
+    // A clip belongs to the player its root belongs to (an avatar, an owned
+    // vault) or else to the player whose action applied it: a level script,
+    // volume, exit or state machine run in that player's callback. On the
+    // host, a world clip (a submarine, a lock door, a puppet sequence) applied
+    // there drives that initiator, never whichever avatar is the authored Sly.
+    uint32_t callbackOwner=cane::coop::playerOwner(paloAsegRoot);
+    if (!paloAsegRoot || (!callbackOwner && !paloAsegRoot->presentationOnly && cane::coop::onlineHost()))
+        callbackOwner=cane::coop::scopedPlayerId();
+    const bool initiated=!ownedVault && callbackOwner && cane::coop::onlineHost() &&
+        !(paloAsegRoot && paloAsegRoot->presentationOnly);
+    cane::coop::PlayerContext boundOwner(ownedVault ? paloAsegRoot : initiated ? static_cast<ALO*>(cane::coop::playerAvatar(callbackOwner)) : nullptr);
+#endif
     SW* psw = paseg->psw;
     ASEGA* pasega = PasegaNew(psw);
 
@@ -531,6 +551,9 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
     pasega->tLocal = tLocal;
     pasega->paseg = paseg;
     pasega->paloRoot = paloAsegRoot;
+#ifdef CANE_MULTIPLAYER
+    pasega->callbackOwner = callbackOwner;
+#endif
     pasega->svtMaster = paseg->svtMaster;
 
     SetAsegaSpeed(pasega, svtLocal);
@@ -567,6 +590,9 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
             }
         }
 
+#ifdef CANE_MULTIPLAYER
+        const bool explicitOverride=palo!=nullptr;
+#endif
         if (paloAsegRoot && paloAsegRoot->presentationOnly) {
             // Removed portrait models share authored OIDs and positions with
             // their world sources. A world-nearest search can select the
@@ -585,10 +611,30 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
             if(!palo || !palo->presentationOnly) continue;
         }
 
+#ifdef CANE_MULTIPLAYER
+        // Tank firing clips carry an explicit OID9 root channel. A nearest
+        // world lookup can select the authored host tank after another tank
+        // has moved away. Bind that channel to this animation's exact root;
+        // explicit caller overrides and other world/child channels keep their
+        // authored resolution paths. Definitions remain shared and immutable.
+        if (!palo && cane::coop::onlineEngineActive() && paloAsegRoot &&
+            paloAsegRoot->pvtlo->cid==CID_TANK && pchn->oid==paloAsegRoot->oid)
+            palo=paloAsegRoot;
+#endif
         if (palo == nullptr)
         {
             palo = static_cast<ALO*>(PloFindSwObject(psw, 4, pchn->oid, ploContext));
         }
+#ifdef CANE_MULTIPLAYER
+        // Native intro shots live beneath a detached cinematic hierarchy.
+        // Bind their explicit animation channels even while ordinary world
+        // lookups exclude that hierarchy. Never broaden playable-actor lookup.
+        if (!palo && cane::coop::onlineHost()) {
+            auto* shot=PloFindSwObject(psw,0x104,pchn->oid,ploContext);
+            if(shot && (FIsBasicDerivedFrom(shot,CID_CAMERA) || FIsBasicDerivedFrom(shot,CID_TN)))
+                palo=static_cast<ALO*>(shot);
+        }
+#endif
 
         if (palo == nullptr)
         {
@@ -614,6 +660,15 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
         if (palo == nullptr)
             continue;
 
+#ifdef CANE_MULTIPLAYER
+        // Vault SMA transitions bind outside the active input callback. Their
+        // shared definition's nearest Sly can be the host; all personal body
+        // channels must belong to the collector, as every channel of a clip a
+        // player initiated belongs to that player (an authored Sly channel
+        // names the authored avatar, the host's). Explicit overrides survive.
+        if ((ownedVault || initiated) && !explicitOverride)
+            palo=static_cast<ALO*>(cane::coop::ownedScriptReference(palo));
+#endif
 
         // Portrait definitions may name authored world channels. A private
         // dialogue draw model can bind only its own cloned hierarchy.

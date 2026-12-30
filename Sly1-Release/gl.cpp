@@ -17,6 +17,9 @@
 #if defined(__SWITCH2__)
 #include "clock.h"   // (g_targetFrameRate)
 #endif
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#endif
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -332,6 +335,9 @@ void GL::InitGL(bool fVisible)
 	// directory (the possibly read-only runtime folder when launched).
 	static const std::string s_imguiIni = cane::Utf8(cane::UserDirectory() / "imgui.ini");
 	io.IniFilename = s_imguiIni.c_str();
+#ifdef CANE_MULTIPLAYER
+	cane::coop::initializeNameplateFont();
+#endif
 	ImGui_ImplGlfw_InitForOpenGL(window, true);
 #if defined(CANE_SAFEHOUSE)
 	if (FPrebuiltPrograms())
@@ -582,6 +588,9 @@ void GL::InitGL(bool fVisible)
 	glslBlipDtFrame = glGetUniformLocation(glBlipShader.ID, "dtFrame");
 	glslBlipCameraMat = glGetUniformLocation(glBlipShader.ID, "cameraMat");
 	glslBlipAlphaPass = glGetUniformLocation(glBlipShader.ID, "alphaPass");
+#ifdef CANE_MULTIPLAYER
+	glslBlipAuraColor = glGetUniformLocation(glBlipShader.ID, "auraColor");
+#endif
 
 	blipStream.bindIndex = 1;
 	align = 256;
@@ -1691,6 +1700,9 @@ GLint glslBlipCurrentTime = -1;
 GLint glslBlipDtFrame = -1;
 GLint glslBlipCameraMat = -1;
 GLint glslBlipAlphaPass = -1;
+#ifdef CANE_MULTIPLAYER
+GLint glslBlipAuraColor = -1;
+#endif
 GLuint glslLsmShadow = 0;
 GLuint glslLsmDiffuse = 0;
 GLuint glslFogType = 0;

@@ -13,6 +13,11 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/settings.h"
 #endif
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/authority.h"
+#include "network/progress_engine.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -1031,6 +1036,16 @@ void AutosaveCurrentGame(SAVEDATA* psaveData)
     if (!SaveCurrentGameToDisk(psaveData))
         return;
 
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive())
+    {
+        // Only the host saves the campaign. Guests show this popup once they have received the committed progress,
+        // without writing a save.
+        if (cane::coop::onlineReplicaActive())
+            return;
+        cane::coop::onlineAutosaveNotice();
+    }
+#endif
     g_autosave.fSaveComplete = 0;
     if (g_autosave.pvtblot != nullptr && g_autosave.pvtblot->pfnShowBlot != nullptr)
         g_autosave.pvtblot->pfnShowBlot(&g_autosave);
@@ -1094,6 +1109,10 @@ void StartupSaveData(SAVEDATA* psaveData)
 
 bool SaveCurrentGameToDisk(SAVEDATA* psaveData)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::requestOnlineCampaignSave())
+        return true;
+#endif
     if (psaveData == nullptr || psaveData->pgsCurrentSave == nullptr || g_pgsCur == nullptr)
         return false;
 

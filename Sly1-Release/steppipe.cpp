@@ -1,6 +1,12 @@
 #include "steppipe.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/custom_map_runtime.h"
+#endif
 #include "jt.h"
 #include "pipe.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 
 void PostJtLoadPipe(JT* pjt)
 {
@@ -187,6 +193,30 @@ void UpdateJtActivePipe(JT* pjt, JOY* pjoy)
         return;
     }
 
+#ifdef CANE_MULTIPLAYER
+    // A teammate's avatar on the host climbs as its owner climbed: the screen
+    // direction below belongs to the host's reconstruction of that owner's
+    // camera, so the owner's own climb substate and hand speed are presented.
+    // Its owner alone decides a spin.
+    int jtbsOwner = -1;
+    float dsOwner = 0.0f;
+    const bool fDriven = cane::coop::onlineOwnerLocomotion(pjt, JTS_Pipe, &jtbsOwner, &dsOwner);
+    const bool fOwner = fDriven && jtbsOwner >= JTBS_Pipe_Stay && jtbsOwner <= JTBS_Pipe_Spin;
+    // A converted Source ladder tops out onto its ledge when climbed past
+    // the hand limit; Sly's own pipes end in a hang. Owner-side only.
+    if (!fDriven && !pjt->fPipeReverse && pjt->uPipeClimbSmooth > 0.4f && pcrv->ccv > 1 &&
+        pjt->sPipeHand >= pcrv->mpicvs[pcrv->ccv - 1] - DS_JtPipeLimitHand - 2.0f)
+    {
+        glm::vec3 root(0.0f);
+        if (cane::coop::customMapLadderTopOut(ppipe, root))
+        {
+            SetJtJts(pjt, 0, -1);
+            pjt->pvtalo->pfnTranslateAloToPos(pjt, &root);
+            pjt->xf.v = glm::vec3(0.0f);
+            return;
+        }
+    }
+#endif
 
     glm::vec3 posTopLocal(0.0f);
     glm::vec3 posBottomLocal(0.0f);
@@ -232,6 +262,10 @@ void UpdateJtActivePipe(JT* pjt, JOY* pjoy)
             spin = true;
         }
 
+#ifdef CANE_MULTIPLAYER
+        if (fDriven)
+            spin = fOwner && jtbsOwner == JTBS_Pipe_Spin;
+#endif
         if (spin)
         {
             SetJtJts(pjt, JTS_Pipe, JTBS_Pipe_Spin);
@@ -431,6 +465,26 @@ void UpdateJtActivePipe(JT* pjt, JOY* pjoy)
             pjt->ablcl);
     }
 
+#ifdef CANE_MULTIPLAYER
+    if (fOwner && jtbsOwner != JTBS_Pipe_Spin)
+    {
+        jtbsNext = jtbsOwner;
+        if (jtbsNext != JTBS_Pipe_Stay && std::abs(dsOwner) > 0.01f)
+        {
+            // Climbing up moves the hand down the curve unless reversed.
+            pjt->fPipeReverse = (jtbsNext == JTBS_Pipe_Up) == (dsOwner > 0.0f);
+            const float svSlow = std::abs(pjt->ablcl[0].sv);
+            const float svFastAbs = std::abs(pjt->ablcl[1].sv);
+            if (svFastAbs > svSlow)
+            {
+                const float uBlend = std::clamp((std::abs(dsOwner) - svSlow) / (svFastAbs - svSlow), 0.0f, 1.0f);
+                pjt->ablcl[0].u = 1.0f - uBlend;
+                pjt->ablcl[1].u = uBlend;
+                ReblendAsegbl(pjt->pasegblClimb, static_cast<int>(sizeof(BLCL)), static_cast<int>(std::size(pjt->ablcl)), pjt->ablcl);
+            }
+        }
+    }
+#endif
 
     SetJtJts(pjt, JTS_Pipe, jtbsNext);
 }
@@ -565,4 +619,7 @@ void PlaceJtOnPipe(JT* pjt, PIPE* ppipe)
     pjt->pvtalo->pfnTranslateAloToPos(pjt, &posJtWorld);
 
     SetJtJts(pjt, JTS_Pipe, JTBS_Pipe_Init);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineScriptPlacedOnPipe(pjt, ppipe);
+#endif
 }

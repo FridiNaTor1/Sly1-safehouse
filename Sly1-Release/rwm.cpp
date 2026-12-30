@@ -5,6 +5,28 @@
 #include "gomer.h"
 #include "missile.h"
 #include "pnt.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+
+namespace {
+template<class T> T* OwnedPlayerMuzzle(RWM* weapon,T* reference)
+{
+    if (!reference || !cane::coop::onlineEngineActive()) return reference;
+    auto* root=weapon->paloParent;
+    while (root && root->paloParent) root=root->paloParent;
+    if (!root || (root->pvtlo->cid!=CID_JETPACK && root->pvtlo->cid!=CID_TANK && root->pvtlo->cid!=CID_LGN && root->pvtlo->cid!=CID_MGV) || !cane::coop::playerOwner(root)) return reference;
+    auto* source=reinterpret_cast<LO*>(reference);
+    if (source==root || FFindLoParent(source,root)) return reference;
+    // Authored firing callbacks retain literal muzzle references. Resolve
+    // those in the receiving pilot's hierarchy before reading a launch frame.
+    auto* owned=PloFindSwChild(weapon->psw,static_cast<OID>(source->oid),root);
+    if (!owned || owned->pvtlo->cid!=source->pvtlo->cid)
+        throw std::runtime_error("Playable firing callback could not resolve its owned muzzle");
+    return reinterpret_cast<T*>(owned);
+}
+}
+#endif
 
 
 RWM* NewRwm()
@@ -92,6 +114,9 @@ void* GetRwmRwfiPpnt(RWM* prwm)
 
 void SetRwmRwfiPpnt(RWM* prwm, PNT* ppnt)
 {
+#ifdef CANE_MULTIPLAYER
+    ppnt=OwnedPlayerMuzzle(prwm,ppnt);
+#endif
     prwm->rwfi.ppnt = ppnt;
 }
 
@@ -102,6 +127,9 @@ void* GetRwmRwfiPxfm(RWM* prwm)
 
 void SetRwmRwfiPxfm(RWM* prwm, XFM* pxfm)
 {
+#ifdef CANE_MULTIPLAYER
+    pxfm=OwnedPlayerMuzzle(prwm,pxfm);
+#endif
     prwm->rwfi.pxfm = pxfm;
 }
 
@@ -112,6 +140,9 @@ void* GetRwmRwfiPalo(RWM* prwm)
 
 void SetRwmRwfiPalo(RWM* prwm, ALO* palo)
 {
+#ifdef CANE_MULTIPLAYER
+    palo=OwnedPlayerMuzzle(prwm,palo);
+#endif
     prwm->rwfi.palo = palo;
 }
 
@@ -850,6 +881,18 @@ int FEnsureRwmLoaded(RWM* prwm)
 int FFireRwm(RWM* prwm, bool fAim)
 {
     RWTI targetInfo=prwm->rwti;
+#ifdef CANE_MULTIPLAYER
+    // Property references can also be assigned through their returned slots.
+    prwm->rwfi.ppnt=OwnedPlayerMuzzle(prwm,prwm->rwfi.ppnt);
+    prwm->rwfi.pxfm=OwnedPlayerMuzzle(prwm,prwm->rwfi.pxfm);
+    prwm->rwfi.palo=OwnedPlayerMuzzle(prwm,prwm->rwfi.palo);
+    if (targetInfo.palo) {
+        auto* origin=prwm->paloParent ? prwm->paloParent : prwm->rwfi.palo ? prwm->rwfi.palo : prwm->paloFireContext;
+        auto* selected=cane::coop::enemyPlayerTarget(origin,targetInfo.palo);
+        if (!selected) return false;
+        targetInfo.palo=selected;
+    }
+#endif
     if (prwm->psoAmmo == nullptr)
     {
         ReloadRwm(prwm);

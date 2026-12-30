@@ -3,6 +3,9 @@
 #include "gui_layout.h"
 #include "timer.h"
 #include "coin.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 #include <cstdio>
 #include <cstring>
 
@@ -111,6 +114,9 @@ void PostNoteLoad(NOTE* pnote)
 
 void UpdateNote(NOTE* pnote)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlinePropHuntActive()){HideBlot(pnote);return;}
+#endif
     UpdateBlot(pnote);
 
     if (pnote->mtsState >= MTSSTATE_None && pnote->mtsState < MTSSTATE_Active)

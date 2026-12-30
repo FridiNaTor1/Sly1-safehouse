@@ -2,6 +2,9 @@
 #include "bbmark.h"
 #include "jt.h"
 #include "movetrig.h"
+#ifdef CANE_MULTIPLAYER
+#include "platform/movement_math.h"   // (what a guest computes ahead must be bit for bit what the game does)
+#endif
 #include <cstdio>
 
 STEP* NewStep()
@@ -275,7 +278,12 @@ void RenderStepSelf(STEP* pstep, CM* pcm, RO* pro)
 
 void ReadStepJoystick(STEP* pstep, JOY* pjoy)
 {
+#ifdef CANE_MULTIPLAYER
+    // Every player has a stick: the last deflection belongs to the STEP.
+    float uDeflectPrevious = pstep->uJoyDeflect;
+#else
     static float uDeflectPrevious = 0.0f;
+#endif
 
     const float uDeflectThreshold = (uDeflectPrevious > 0.25f) ? (uDeflectPrevious - 0.25f) : 0.0f;
 
@@ -631,6 +639,19 @@ void AdjustStepXpVelocityBase(STEP* pstep, XP* pxp, int ixpd)
         glm::vec3 dpos = *pstep->pposBase - pxp->axpd[ixpd].pos;
         glm::vec3 dv = pxp->axpd[0].v - pxp->axpd[1].v;
 
+#ifdef CANE_MULTIPLAYER
+        gStep = glm::dot(dpos, axisZ);
+        svXp = glm::dot(dv, pxp->normal) / normalStep;
+        svStep = cane::movement::stepCompressionVelocity(gStep, svXp, pstep->dzBase, pstep->rGravity, g_clock.dt,
+            { pstep->smpExpand.svFast, pstep->smpExpand.svSlow, pstep->smpExpand.dtFast },
+            { pstep->smpCompress.svFast, pstep->smpCompress.svSlow, pstep->smpCompress.dtFast },
+            [](float height, float target, float dt, cane::movement::StepSpring rates) {
+                SMP smp{ rates.fast, rates.slow, rates.time };
+                float velocity = 0.0f;
+                GSmooth(height, target, dt, &smp, &velocity);
+                return velocity;
+            });
+#else
         SMP smpExpand = pstep->smpExpand;
         SMP smpCompress = pstep->smpCompress;
 
@@ -645,12 +666,18 @@ void AdjustStepXpVelocityBase(STEP* pstep, XP* pxp, int ixpd)
 
         svStep = glm::max(svXp, svCompress);
         svStep += GLimitAbs(svExpand - svStep, (g_clock.dt * (smpCompress.svFast - smpCompress.svSlow)) / smpCompress.dtFast);
+#endif
     }
 
+#ifdef CANE_MULTIPLAYER
+    pxp->axpd[ixpd].v += cane::movement::contactTarget(pstep->matTarget, pstep->vTarget,
+        pxp->normal, pstep->uTarget, pstep->xf.matWorld[2], svStep);
+#else
     glm::vec3 vTarget = pstep->matTarget[0] * pstep->vTarget.x + pstep->matTarget[1] * pstep->vTarget.y + pstep->matTarget[2] * pstep->vTarget.z;
     vTarget -= pxp->normal * glm::dot(vTarget, pxp->normal);
 
     pxp->axpd[ixpd].v += pstep->xf.matWorld[2] * -svStep + vTarget * pstep->uTarget;
+#endif
 
 }
 

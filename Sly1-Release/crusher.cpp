@@ -432,6 +432,9 @@ int FAbsorbCrfodkWkr(CRFODK* pcrfodk, WKR* pwkr)
 
     if (FIsPlayerPo(ppoSource))
     {
+#ifdef CANE_MULTIPLAYER
+        cane::coop::PlayerContext sourceContext(ppoSource);
+#endif
         ZPR zpr;
 
         InitZpr(&zpr, ZPK_Blunt, pcrfodk);
@@ -672,7 +675,11 @@ void RespawnCrfodk(CRFODKSPAWN* pspawn)
 
     // Off-screen means outside every participant's view; offline and on
     // clients this is retail's single camera.
+#ifdef CANE_MULTIPLAYER
+    const std::vector<CM*> apcm = FTargetAllPlayers() ? cane::coop::allPlayerCameras(pspawn->psw, g_pcm) : std::vector<CM*>{ g_pcm };
+#else
     const std::vector<CM*> apcm{ g_pcm };
+#endif
 
     // Retail first searches for the best off-screen slot. It only permits an
     // on-screen spawn on the second pass when no off-screen slot is available.

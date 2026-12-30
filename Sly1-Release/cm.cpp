@@ -17,6 +17,9 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/coop.h"
 #endif
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 #include "movetrig.h"
 
 // Windows headers pulled in by platform.h define legacy near/far macros,
@@ -841,6 +844,9 @@ void UpdateCmFade(CM* pcm)
 
 void UpdateCmLast(CM* pcm, int fClearCut, float dt)
 {
+#ifdef CANE_MULTIPLAYER
+	cane::coop::updateOnlineCameraVolumes(pcm);
+#endif
 	if (pcm->fCutNext)
 	{
 		pcm->fCutNext = 0;

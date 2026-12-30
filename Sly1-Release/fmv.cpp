@@ -24,6 +24,9 @@
 #include <thread>
 #include <vector>
 
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 extern "C"
 {
@@ -836,6 +839,9 @@ namespace
 
 void QueueCutscene(OID identityId)
 {
+#ifdef CANE_MULTIPLAYER
+    if (!cane::coop::onlineMovieQueueAllowed()) return;
+#endif
     const CUTSCENEINFO* info = PcutsceneinfoFromIdentityId(identityId);
     // Retail event data sometimes stores the table index directly instead of
     // the identity OID. In particular, the first cutscene is encoded as zero.
@@ -850,6 +856,9 @@ void QueueCutscene(OID identityId)
     }
 
     if (g_pgsCur != nullptr
+#ifdef CANE_MULTIPLAYER
+        && cane::coop::onlineMovieQueueCommitsProgress(info->cutsceneId)
+#endif
         )
         g_pgsCur->unlockedCutscenes |= 1U << info->cutsceneId;
 
@@ -912,6 +921,41 @@ bool FCutscenePlaying()
     return s_cutscenePlaying.load(std::memory_order_acquire);
 }
 
+#ifdef CANE_MULTIPLAYER
+int PopPendingCutscene()
+{
+    if (!FCutscenePending()) return -1;
+    const auto* info = PcutsceneinfoFromIdentityId(s_aoidPending[0]);
+    s_aoidPending[0] = s_aoidPending[1]; s_afSkippable[0] = s_afSkippable[1];
+    s_aoidPending[1] = OID_Nil; s_afSkippable[1] = false;
+    if (!info) throw std::runtime_error("Queued movie identity is unknown");
+    return info->cutsceneId;
+}
+
+void ClearPendingCutscenes()
+{
+    s_aoidPending[0] = s_aoidPending[1] = OID_Nil;
+    s_afSkippable[0] = s_afSkippable[1] = false;
+}
+
+void MovieFiles(const CUTSCENEINFO& info, std::filesystem::path* pvideo, std::filesystem::path* paudio)
+{
+    const CutscenePaths paths = FindCutscenePaths(info.videoFileName, info.audioFileName,
+        info.identityId == STARTUP_SPLASH_QUEUE_ID);
+    *pvideo = ModPath(paths.video);
+    *paudio = paths.audio;
+}
+
+bool PresentMovieFrame(GLuint texture, float videoAspect, bool swap)
+{
+    return PresentCutsceneFrame(texture, videoAspect, swap);
+}
+
+bool FStartupSplash(const CUTSCENEINFO& info)
+{
+    return info.identityId == STARTUP_SPLASH_QUEUE_ID;
+}
+#endif
 
 void ExecutePendingCutscenes()
 {
@@ -1053,6 +1097,10 @@ void UpdateFmvMenuActive(FMVMENU* pfmvmenu, JOY* pjoy)
         if (FFmvUnlocked(pfmvmenu->iCutscene) == 0)
             StartSound(static_cast<SFXID>(123), nullptr, nullptr, nullptr,
                        3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);
+#ifdef CANE_MULTIPLAYER
+        else if (cane::coop::onlineRoomMenuVisible())
+            cane::coop::requestOnlineRoomMovie(uint8_t(g_cutsceneTable[pfmvmenu->iCutscene].identityId));
+#endif
         else
             QueueCutscene(g_cutsceneTable[pfmvmenu->iCutscene].identityId);
         return;

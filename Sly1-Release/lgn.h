@@ -42,6 +42,12 @@ class LGN : public SUV
     int fCharmEnabled;
     struct XP* pxpZap;
     class ALO *palo;
+#ifdef CANE_MULTIPLAYER
+    // Personal aiming state; LGNR's drawing resources remain viewport-owned.
+    glm::vec3 aimVelocity{};
+    glm::vec3 aimScreen{0.f, 0.f, 2000.f};
+    struct TARGET* aimTarget = nullptr;
+#endif
 };
 
 class LGNB : public SO

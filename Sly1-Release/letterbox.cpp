@@ -1,6 +1,9 @@
 #include "letterbox.h"
 #include "binoc.h"
 #include "totals.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 void StartupLetterbox(LETTERBOX *pletterbox)
 {
@@ -45,12 +48,23 @@ void SetLetterboxBlots(LETTERBOX* pletterbox, BLOTS blots)
                 g_totals.fDrawOverLetterbox = 1;
                 SetBlotDtVisible(&g_totals, 0.0f);
                 g_totals.pvttotals->pfnSetTotalsBlots(&g_totals, BLOTS_Visible);
+#ifdef CANE_MULTIPLAYER
+                // Replicas reproduce this native entry presentation after
+                // loading their fonts, without replaying gameplay callbacks.
+                cane::coop::onlineEntryTotals((int(g_pgsCur->gameWorldCur) << 8) |
+                    int(g_pgsCur->worldLevelCur));
+#endif
             }
         }
     }
 
     if (blotsCurrent != blots && blots == BLOTS_Hidden)
     {
+#ifdef CANE_MULTIPLAYER
+        // A personal menu may have replaced Totals in the meantime. Retire
+        // the matching native entry lease when its letterbox actually ends.
+        cane::coop::onlineEndEntryTotals();
+#endif
         if (g_totals.fDrawOverLetterbox)
             g_totals.pvttotals->pfnSetTotalsBlots(&g_totals, BLOTS_Hidden);
 

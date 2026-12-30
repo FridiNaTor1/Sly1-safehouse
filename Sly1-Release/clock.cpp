@@ -4,10 +4,17 @@
 #endif
 #include <chrono>
 #include <cstdlib>
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 float ParticlePresentationTime()
 {
+#ifdef CANE_MULTIPLAYER
+    return cane::coop::onlinePresentationTime(g_clock.t);
+#else
     return g_clock.t;
+#endif
 }
 
 void StartupClock()

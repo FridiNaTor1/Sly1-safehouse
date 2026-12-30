@@ -19,6 +19,10 @@
 #include "steppower.h"
 #include "ub.h"
 #include "gomer.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+#endif
 
 STEPGUARD* NewStepguard()
 {
@@ -974,6 +978,13 @@ void UpdateStepguard(STEPGUARD* pstepguard, float dt)
             // The decoy belongs to the Sly this guard targets. World AI has
             // no scoped player, so g_pjt alone would only lure for the host.
             JT* pjtEnemy = g_pjt;
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::onlineHost())
+            {
+                const auto owner = cane::coop::playerOwner(psoEnemy);
+                pjtEnemy = owner ? cane::coop::playerActor(owner) : nullptr;
+            }
+#endif
             if (pjtEnemy != nullptr &&
                 psoEnemy == pjtEnemy &&
                 pjtEnemy->pdecoy != nullptr &&
@@ -2748,6 +2759,17 @@ SO* PsoEnemyStepguard(STEPGUARD* pstepguard)
 
     if (psoEnemy == nullptr) {
         if (pstepguard->fEnemyExternal == 0) {
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::onlineHost()) {
+                // Keep this stage's playable class, including while its host
+                // is spectating or operating an exclusive interaction.
+                auto* authored = PpoCur();
+                auto* avatar = cane::coop::playerAvatar(cane::coop::playerOwner(authored));
+                psoEnemy = cane::coop::nearestLivingAvatar(pstepguard,
+                    avatar ? uint32_t(avatar->pvtlo->cid) : 0);
+            }
+            else
+#endif
             psoEnemy = (SO*)PpoCur();
 #if defined(CANE_SAFEHOUSE)
             // (local co-op: the nearest player's Sly: safehouse/coop.h)
@@ -2760,6 +2782,16 @@ SO* PsoEnemyStepguard(STEPGUARD* pstepguard)
         }
     }
 
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineHost() && psoEnemy != nullptr) {
+        const auto owner = cane::coop::playerOwner(psoEnemy);
+        if (owner && psoEnemy == cane::coop::playerAvatar(owner) &&
+            (cane::coop::playerLife(owner) != cane::net::LifeState::Alive ||
+             !FIsLoInWorld(psoEnemy) ||
+             psoEnemy->pvtpo->pfnJthsCurrentPo(static_cast<PO*>(psoEnemy)) == JTHS_Dead))
+            psoEnemy = nullptr;
+    }
+#endif
     SO* psoSubscribed = (SO*)PpoCur();
 
     if (psoSubscribed == nullptr) {
@@ -2957,6 +2989,11 @@ void UpdateStepguardEffect(STEPGUARD* pstepguard)
     // Prevent Sly's current attack contact from immediately triggering the
     // guard's attached effect objects.
     JT* pjtEnemy = g_pjt;
+#ifdef CANE_MULTIPLAYER
+    // The guard's enemy (or that player's bound decoy) names the attacker.
+    if (cane::coop::onlineHost())
+        if (JT* pjtOwner = cane::coop::playerActor(cane::coop::playerOwner(enemy))) pjtEnemy = pjtOwner;
+#endif
     if (pstepguard->fBypassEffectHitSuppression == 0 && pjtEnemy != nullptr && (enemy == reinterpret_cast<SO*>(pjtEnemy) || enemy == pstepguard->psoEnemyBound))
     {
         TARGET* target = pjtEnemy->ptargetCur;

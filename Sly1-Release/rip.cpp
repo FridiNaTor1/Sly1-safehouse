@@ -1,5 +1,8 @@
 #include "rip.h"
 #include "brx.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 #include "droplet.h"
 #include "bublet.h"
 #include "ripple.h"
@@ -320,6 +323,23 @@ void InitRip(RIP* prip, glm::vec3* ppos, float scale, SO* psoTouch)
 
 RIPG* PripgNew(SW* psw, RIPGT ripgt)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive()) {
+        if (ripgt==RIPGT_Default && psw->pripgDefault && psw->pripgDefault->presentationOnly) {
+            if (!FIsLoInWorld(psw->pripgDefault)) psw->pripgDefault->pvtlo->pfnAddLo(psw->pripgDefault);
+            return psw->pripgDefault;
+        }
+        auto** link=&psw->pripgFree;
+        while (*link && !(*link)->presentationOnly) link=&(*link)->pripgNext;
+        auto* group=*link;
+        if (group) *link=group->pripgNext;
+        else group=static_cast<RIPG*>(PloNewPresentationRipg(psw));
+        group->presentationOnly=true;group->ripgt=ripgt;group->pripgNext=nullptr;
+        group->pvtlo->pfnAddLo(group);
+        if (ripgt==RIPGT_Default) psw->pripgDefault=group;
+        return group;
+    }
+#endif
 	if (ripgt == RIPGT_Default && psw->pripgDefault != nullptr)
 		return psw->pripgDefault;
 

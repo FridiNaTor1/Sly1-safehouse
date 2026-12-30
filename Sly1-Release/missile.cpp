@@ -1,4 +1,7 @@
 #include "missile.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#endif
 
 MISSILE* NewMissile()
 {
@@ -172,6 +175,10 @@ void RenderMissileAll(MISSILE* pmissile, CM* pcm, RO* pro)
 
 int FIgnoreMissileIntersection(MISSILE* pmissile, SO* psoOther)
 {
+#ifdef CANE_MULTIPLAYER
+    const auto owner=cane::coop::playerOwner(pmissile);
+    if (owner && owner==cane::coop::playerOwner(psoOther)) return true;
+#endif
 	if (psoOther == pmissile->psoIgnore)
 		return 1;
 

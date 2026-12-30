@@ -10,6 +10,9 @@
 #include "binoc.h"
 #include "credit.h"
 #include "trunk.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 ROV* NewRov()
 {
@@ -305,6 +308,19 @@ static void SetRovRovsInternal(ROV* prov, ROVS rovs, bool triggerExit)
 	}
 
 	if (paseg != nullptr) {
+#ifdef CANE_MULTIPLAYER
+		if (cane::coop::onlineEngineActive()) {
+			// These channels name the original proxy instance. Its proxy list
+			// contains the authored vehicle, so a cloned root alone cannot make
+			// that lookup select this participant. Bind matching root aliases
+			// explicitly while sharing the immutable motion curve.
+			std::vector<OVR> overrides;
+			for (const auto& channel : paseg->achn)
+				if (FMatchesLoName(prov, channel.oid)) overrides.push_back({channel.oid,prov});
+			ApplyAsegOvr(paseg, prov, int(overrides.size()), overrides.data(),
+				0.0f, 1.0f, static_cast<GRFAPL>(1), &prov->pasegaDrive);
+		} else
+#endif
 		ApplyAseg(paseg, static_cast<ALO*>(prov), 0.0f, 1.0f, 1, &prov->pasegaDrive);
 	}
 
@@ -325,6 +341,12 @@ void SetRovRovs(ROV* prov, ROVS rovs)
 {
 	SetRovRovsInternal(prov, rovs, true);
 }
+#ifdef CANE_MULTIPLAYER
+void AscendRovForParty(ROV* prov)
+{
+	SetRovRovsInternal(prov, ROVS_Ascend, false);
+}
+#endif
 ROVTS RovtsNextRov(ROV* prov)
 {
 	switch (prov->rovts) 
@@ -1356,6 +1378,12 @@ void UpdateRop(ROP* prop, float dt)
 	if (prop->rops != ROPS_Collect)
 		return;
 
+#ifdef CANE_MULTIPLAYER
+	// A committed mission waits for a living recipient if everyone is briefly
+	// respawning. It must not depend on the original host vehicle being alive.
+	if (cane::coop::onlineEngineActive() && !(g_plsCur->grfls & FLS_KeyCollected))
+		cane::coop::collectOnlineRoverMissionKey(prop);
+#endif
 
 	glm::vec3 dpos = glm::vec3(prop->prob->prov->xf.posWorld) - glm::vec3(prop->pkey->xf.posWorld);
 
@@ -1411,6 +1439,10 @@ void SetRopRops(ROP* prop, ROPS rops)
 	}
 	else if (rops == ROPS_Collect) {
 		prop->pkey->pvtlo->pfnSetLoParent(prop->pkey, nullptr);
+#ifdef CANE_MULTIPLAYER
+		if (cane::coop::onlineEngineActive()) cane::coop::collectOnlineRoverMissionKey(prop);
+		else
+#endif
 		prop->pkey->pvtkey->pfnSetKeyDprizes(prop->pkey, DPRIZES_Collect);
 	}
 
@@ -2021,6 +2053,11 @@ void UpdateRob(ROB* prob, float dt)
 		SetRopRops(prob->prop, ROPS_Reveal);
 		break;
 
+#ifdef CANE_MULTIPLAYER
+		case ROBS_Max:
+		if (cane::coop::onlineEngineActive()) cane::coop::finishOnlineRoverMission(prob);
+		break;
+#endif
 
 		default:
 		break;
@@ -2064,6 +2101,9 @@ ROBS RobsNextRob(ROB* prob)
 		break;
 
 		case ROBS_Lose:
+#ifdef CANE_MULTIPLAYER
+		if (cane::coop::onlineEngineActive()) break;
+#endif
 		if (!FDialogRunning(prob->pdialog))
 			robs = ROBS_Win;
 
@@ -2114,6 +2154,11 @@ void SetRobRobs(ROB* prob, ROBS robs)
 
 			if (prob->pdialog != nullptr)
 			{
+#ifdef CANE_MULTIPLAYER
+                if (cane::coop::onlineEngineActive()) {
+                    if (auto* actor=cane::coop::onlineRoverMissionPlayer(prob)) StartDialog(prob->pdialog, actor);
+                } else
+#endif
                 StartDialog(prob->pdialog, nullptr);
 			}
 
@@ -2128,10 +2173,21 @@ void SetRobRobs(ROB* prob, ROBS robs)
 
 		case ROBS_Lose:
 		{
+#ifdef CANE_MULTIPLAYER
+			if (cane::coop::onlineEngineActive()) {
+				cane::coop::failOnlineRoverMission(prob);
+				break;
+			}
+#endif
 			prob->pdialog = reinterpret_cast<DIALOG*>(PloFindSwObject(prob->psw, 0x105, static_cast<OID>(830), nullptr));
 
 			if (prob->pdialog != nullptr)
 			{
+#ifdef CANE_MULTIPLAYER
+                if (cane::coop::onlineEngineActive()) {
+                    if (auto* actor=cane::coop::onlineRoverMissionPlayer(prob)) StartDialog(prob->pdialog, actor);
+                } else
+#endif
                 StartDialog(prob->pdialog, nullptr);
 			}
 
@@ -2155,6 +2211,11 @@ void SetRobRobs(ROB* prob, ROBS robs)
 
 			if (prob->pdialog != nullptr)
 			{
+#ifdef CANE_MULTIPLAYER
+                if (cane::coop::onlineEngineActive()) {
+                    if (auto* actor=cane::coop::onlineRoverMissionPlayer(prob)) StartDialog(prob->pdialog, actor);
+                } else
+#endif
                 StartDialog(prob->pdialog, nullptr);
 			}
 
@@ -2166,6 +2227,13 @@ void SetRobRobs(ROB* prob, ROBS robs)
 		}
 
 		case ROBS_Max:
+#ifdef CANE_MULTIPLAYER
+		if (cane::coop::onlineEngineActive()) {
+			cane::coop::finishOnlineRoverMission(prob);
+			g_pnote.pvtblot->pfnHideBlot(&g_pnote);
+			break;
+		}
+#endif
 		if (prob->prov != nullptr)
 			SetRovRovs(prob->prov, ROVS_Ascend);
 

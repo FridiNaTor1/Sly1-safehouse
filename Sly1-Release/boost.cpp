@@ -1,5 +1,9 @@
 #include "boost.h"
 #include "suv.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+#endif
 
 BOOST* NewBoost()
 {
@@ -26,6 +30,21 @@ void UpdateBoost(BOOST* pboost, float dt)
     SUV* authored[32]{};
     const int count=CploFindSwObjectsByClass(pboost->psw,5,CID_SUV,0,32,reinterpret_cast<LO**>(authored));
     std::vector<SUV*> cars(authored,authored+count);
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) {
+        cars.erase(std::remove_if(cars.begin(),cars.end(),[](SUV* car) {
+            const auto owner=cane::coop::playerOwner(car);
+            if (!owner) return car->fPlayable!=0;
+            return car!=cane::coop::playerAvatar(owner) || !cane::coop::onlineRaceInputAllowed(car);
+        }),cars.end());
+        std::sort(cars.begin(),cars.end(),[&](SUV* a,SUV* b) {
+            const auto da=a->xf.posWorld-posCollect,db=b->xf.posWorld-posCollect;
+            const auto aa=glm::dot(da,da),bb=glm::dot(db,db);
+            if (aa!=bb) return aa<bb;
+            return cane::coop::playerOwner(a)<cane::coop::playerOwner(b);
+        });
+    }
+#endif
     const int cpo=int(cars.size());
 
 	for (int ipo = 0; ipo < cpo; ipo++)
@@ -44,6 +63,9 @@ void UpdateBoost(BOOST* pboost, float dt)
 			continue;
 
         bool owned=psuv==static_cast<SUV*>(PpoCur());
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::playersActive()) owned=cane::coop::playerOwner(psuv)!=0;
+#endif
         if (owned)
 			psuv->cBoost = std::min(psuv->cBoost + 1, 99);
 

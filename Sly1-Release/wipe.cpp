@@ -6,6 +6,9 @@
 #include "save.h"
 #include "binoc.h"
 #include "debug.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 void InitWipe(WIPE* pwipe)
 {
@@ -114,11 +117,20 @@ void DrawWipe(WIPE* pwipe)
 
 void ActivateWipe(WIPE* pwipe, TRANS* ptrans, WIPEK wipek)
 {
+#ifdef CANE_MULTIPLAYER
+    // Round changes and the pause-menu hub vote use the mode coordinator.
+    // Campaign trigger fades must never seize Prop Hunt cameras/controls.
+    if(cane::coop::onlinePropHuntActive())return;
+#endif
     if (pwipe == nullptr || ptrans == nullptr)
         return;
 
     if (pwipe->wipes != 0)
         return;
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::deferOnlineAuthoredWipe(pwipe,ptrans,int(wipek)))return;
+    cane::coop::markOnlineWipeInitiator();
+#endif
 
     if (g_binoc.pdialogPlaying != nullptr && g_binoc.pdialogPlaying->dialogk != 2)
         CancelSwDialogPlaying(g_psw);

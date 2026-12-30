@@ -1,3 +1,7 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#endif
 #include "transition.h"
 #include "coin.h"
 #include "bbmark.h"
@@ -239,6 +243,10 @@ void CTransition::Set(LEVELINFO* plevel, OID oidWarp, OID oidWarpContext, GRFTRA
         return;
     }
 
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::requestOnlineTransition(plevelTarget->levelName,int32_t(oidWarp),
+                                          int32_t(oidWarpContext),uint32_t(grftrans))) return;
+#endif
     m_fPending = 1;
     m_plevelPending = plevelTarget;
     m_worldPending = plevelTarget->levelName;
@@ -300,6 +308,9 @@ void CTransition::Execute(std::string& file)
         }
         else
         {
+#ifdef CANE_MULTIPLAYER
+            cane::coop::clearPlayers();
+#endif
             // Sound-bank and music setup happen inside LoadSwFromBrx. Publish
             // the destination BRX path before parsing so those loaders can
             // resolve media beside the extractor output instead of searching

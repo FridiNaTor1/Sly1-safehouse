@@ -10,6 +10,9 @@
 #include "circler.h"
 #include "looker.h"
 #include <unordered_map>
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 namespace
 {
@@ -563,6 +566,10 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
     // globs (clones rebuild their base positions) and the developer
     // export/debug tools. Clones would otherwise deep-copy them.
     bool fKeepCpuGeometry = g_fDeveloperDebugMode;
+#ifdef CANE_MULTIPLAYER
+    // Prop Hunt measures authored vertices for disguise placement and hits.
+    fKeepCpuGeometry = fKeepCpuGeometry || cane::coop::onlineRetainCpuGeometry();
+#endif
     if (!fKeepCpuGeometry)
     {
         for (GLOB& glob : pglobset->aglob)

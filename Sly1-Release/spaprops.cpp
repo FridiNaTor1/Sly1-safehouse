@@ -1,3 +1,7 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+#endif
 #include "spaprops.h"
 #include "cidinc.h"
 #include "clock.h"
@@ -5260,6 +5264,16 @@ void BuildEopids()
 	g_aeopid[921].optdat.ibSet = static_cast<std::intptr_t>(offsetof(RWM, rwfi) + offsetof(RWFI, pxfm));
 	g_aeopid[921].optdat.ibGet = static_cast<std::intptr_t>(offsetof(RWM, rwfi) + offsetof(RWFI, pxfm));
 	g_aeopid[921].grfeopid = 18;
+#ifdef CANE_MULTIPLAYER
+    // Script muzzle properties need the same receiver ownership checks as
+    // direct weapon calls. Keep field getters and route assignments to setters.
+    g_aeopid[919].grfeopid = 0x22;
+    g_aeopid[919].optdat.pfnset = reinterpret_cast<PFNRAW>(SetRwmRwfiPalo);
+    g_aeopid[920].grfeopid = 0x22;
+    g_aeopid[920].optdat.pfnset = reinterpret_cast<PFNRAW>(SetRwmRwfiPpnt);
+    g_aeopid[921].grfeopid = 0x22;
+    g_aeopid[921].optdat.pfnset = reinterpret_cast<PFNRAW>(SetRwmRwfiPxfm);
+#endif
 
 	g_aeopid[922].optdat.ibSetUser = static_cast<std::intptr_t>(offsetof(RWM, rwfi) + offsetof(RWFI, pos));
 	g_aeopid[922].otyp = OTYP_Vector;
@@ -6805,6 +6819,9 @@ CRef RefThunkLoSETPARENT(BASIC* pbasic, int carg, CRef* aref)
 	if (carg > 0)
 		paloParent = reinterpret_cast<ALO*>(aref[0].m_pbasic);
 
+#ifdef CANE_MULTIPLAYER
+    paloParent=static_cast<ALO*>(cane::coop::ownedScriptReference(paloParent));
+#endif
 	plo->pvtlo->pfnSetLoParent(plo, paloParent);
 
 	CRef ret;
@@ -7236,6 +7253,10 @@ CRef RefThunkAloSET_TRANSFORM_BASIS(BASIC* pbasic, int carg, CRef* aref)
 	ALO* paloPosBasis = carg > 0 ? reinterpret_cast<ALO*>(aref[0].m_pbasic) : nullptr;
 	ALO* paloRotBasis = carg > 1 ? reinterpret_cast<ALO*>(aref[1].m_pbasic) : nullptr;
 
+#ifdef CANE_MULTIPLAYER
+    paloPosBasis=static_cast<ALO*>(cane::coop::ownedScriptReference(paloPosBasis));
+    paloRotBasis=static_cast<ALO*>(cane::coop::ownedScriptReference(paloRotBasis));
+#endif
 	SetAloTransformBasis(palo, paloPosBasis, paloRotBasis);
 
 	CRef ret;
@@ -9019,6 +9040,11 @@ CRef RefThunkAsegAPPLY(BASIC* pbasic, int carg, CRef* aref)
 
 	if (carg > 3)
 		fapl = static_cast<FAPL>(aref[3].RefCoerceS32().m_n);
+#ifdef CANE_MULTIPLAYER
+	// A script's cached authored-Sly root names the player whose callback runs.
+	if (paloRoot && cane::coop::onlineHost())
+		paloRoot = static_cast<ALO*>(cane::coop::ownedScriptReference(paloRoot));
+#endif
 
 	ASEGA* pasega = PasegaApplyAseg(paseg, paloRoot, t, svt, fapl);
 	refRet.SetBasic(reinterpret_cast<BASIC*>(pasega));
@@ -9323,6 +9349,9 @@ CRef RefThunkJsgAPPLY(BASIC* pbasic, int carg, CRef* aref)
 	if (carg > 0)
 		pjt = reinterpret_cast<JT*>(aref[0].m_pbasic);
 
+#ifdef CANE_MULTIPLAYER
+    pjt=static_cast<JT*>(cane::coop::ownedScriptReference(pjt));
+#endif
 	ApplyJsg(pjsg, pjt);
 
 	CRef ret;

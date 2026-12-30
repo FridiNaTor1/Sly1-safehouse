@@ -4,6 +4,12 @@
 #include "jt.h"
 #include "bbmark.h"
 #include "suv.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/engine.h"
+#include "network/players.h"
+#include "network/lifecycle.h"
+#endif
 
 TANK* NewTank()
 {
@@ -25,6 +31,9 @@ void InitTank(TANK* ptank)
 
 void SetTankTanks(TANK* ptank, TANKS tanks)
 {
+#ifdef CANE_MULTIPLAYER
+    if (tanks==TANKS_Dead && cane::coop::reportOnlineDeath(ptank)) return;
+#endif
     TANKS tanksPrev = ptank->tanks;
 
     if (tanks == tanksPrev) {
@@ -392,6 +401,9 @@ void ImpactTank(TANK* ptank, int fParentDirty)
 
 int FInvulnerableTank(TANK* ptank, ZPK zpk)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineSpawnProtected(ptank)) return 1;
+#endif
     if (zpk == ZPK_Pit) {
         return 1;
     }
@@ -441,10 +453,21 @@ void ApplyTankThrow(TANK* ptank, PO* ppo)
 
 int FTakeTankDamage(TANK* ptank, ZPR* pzpr)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive()) return 0;
+    cane::coop::PlayerContext owner(ptank);
+    if (pzpr->ploSource && FIsBasicDerivedFrom(pzpr->ploSource,CID_ALO) &&
+        cane::coop::teammates(ptank,static_cast<ALO*>(pzpr->ploSource))) return 0;
+#endif
     const int charmAvailable = FCharmAvailable();
     const int invulnerable = ptank->pvtpo->pfnFInvulnerablePo(ptank, pzpr->zpk);
     if (invulnerable)
         return 0;
+#ifdef CANE_MULTIPLAYER
+    // The offline death path ejects the global Sly. Co-op retains this
+    // player's tank and lets the shared lifecycle decide respawn/spectating.
+    if (!charmAvailable && cane::coop::reportOnlineDeath(ptank)) return 1;
+#endif
 
     if (charmAvailable)
         ptank->fFlash = 1;
@@ -525,6 +548,10 @@ int FTakeTankDamage(TANK* ptank, ZPR* pzpr)
     {
         SetTankTanks(ptank, TANKS_Zap);
     }
+#ifdef CANE_MULTIPLAYER
+    // The host's zap and knockback stand; the owner adopts them.
+    cane::coop::recordHostAvatarChange(source, ptank);
+#endif
 
     // MSGID_damaged carries the damaged object followed by the damage source.
     // Sending a ZPR here left the first payload word as ZPK_Blunt (zero), so

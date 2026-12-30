@@ -35,16 +35,61 @@ std::size_t Utf8CharacterCount(const char* text)
 	return count;
 }
 }
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/engine.h"
+#include "network/competition_engine.h"
+#endif
 
 bool FDialogCommitsGameplay(const DIALOG* pdialog)
 {
     if (pdialog->execution != DialogExecution::Gameplay)
         return false;
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive())
+        return false;
+#endif
     return true;
 }
 
 namespace
 {
+#ifdef CANE_MULTIPLAYER
+    constexpr uint64_t nativeAudioGeneration=UINT64_MAX;
+    uint64_t nextNativeAudioTicket=0;
+    std::vector<const char*> DialogVagDescriptors(const DIALOG* dialog) {
+        if(dialog->cde<0 || dialog->cde>127 || size_t(dialog->cde)!=dialog->ade.size())
+            throw std::runtime_error("Invalid native dialogue event catalogue");
+        std::vector<const char*> result;
+        for(const auto& event:dialog->ade)if(event.dek==DEK_PreloadVag)
+            result.push_back(event.string.pchz.get());
+        return result;
+    }
+    bool PrepareNativeDialogAudio(DIALOG* dialog) {
+        if(dialog->execution!=DialogExecution::Gameplay ||
+            (!cane::coop::nativeCompetitionTick() && !dialog->nativeAudioTicket))return true;
+        if(!dialog->nativeAudioTicket) {
+            const auto descriptors=DialogVagDescriptors(dialog);
+            if(PreparedVagAvailable(descriptors))return true;
+            if(nextNativeAudioTicket==UINT64_MAX)throw std::runtime_error("Native dialogue preparation ticket exhausted");
+            dialog->nativeAudioTicket=++nextNativeAudioTicket;
+            dialog->nativeAudioStarted=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            BeginVagPreparation(nativeAudioGeneration,dialog->nativeAudioTicket,descriptors);
+        }
+        const auto ready=PollVagPreparation(nativeAudioGeneration,dialog->nativeAudioTicket);
+        if(!ready.active)throw std::runtime_error("Native dialogue audio preparation was interrupted");
+        if(ready.failed)throw std::runtime_error(ready.error);
+        if(!ready.ready && std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()-
+            dialog->nativeAudioStarted>20)
+            throw std::runtime_error("Native dialogue preparation timed out; verify your extracted assets");
+        return ready.ready;
+    }
+    void CancelNativeDialogAudio(DIALOG* dialog) {
+        if(dialog->nativeAudioTicket && PollVagPreparation(nativeAudioGeneration,dialog->nativeAudioTicket).active)
+            CancelVagPreparation();
+        dialog->nativeAudioTicket=0;dialog->nativeAudioPending=false;dialog->nativeAudioStarted=0;
+    }
+#endif
     void SetDialogTvSpeaker(DIALOG* pdialog, TV* tv, SPEAKER* speaker)
     {
         if (FDialogCommitsGameplay(pdialog)) SetTvSpeaker(tv, speaker);
@@ -338,6 +383,14 @@ void SetDialogDialogs(DIALOG* pdialog, DIALOGS dialogs)
 
 	if (dialogs == dialogsPrev)
 		return;
+#ifdef CANE_MULTIPLAYER
+    if(dialogs==DIALOGS_Playing && !PrepareNativeDialogAudio(pdialog)) {
+        pdialog->nativeAudioPending=true;
+        return;
+    }
+    if(dialogs!=DIALOGS_Playing)CancelNativeDialogAudio(pdialog);
+    pdialog->nativeAudioPending=false;
+#endif
 
 	// Clean up the previous state.
 	if (dialogsPrev == DIALOGS_Playing)
@@ -519,6 +572,16 @@ bool FPauseDialog(DIALOG* pdialog)
 
 	if (grfdp == DPF_PlayerInput)
 	{
+#ifdef CANE_MULTIPLAYER
+		if (const auto accepted = cane::coop::onlineDialoguePrompt(pdialog))
+		{
+			if (*accepted) grfdp = 0;
+			else if (pdialog->dp.dpk >= DPK_None && pdialog->dp.dpk < DPK_Max)
+				g_binoc.chPause = s_mpdpkchPause[pdialog->dp.dpk];
+			pdialog->dp.grfdp = grfdp;
+			return grfdp != 0;
+		}
+#endif
 		JOY* pjoy = (g_grfjoyt & 4u) != 0 ? &g_joy : &g_joyZero;
 		DPK dpk = pdialog->dp.dpk;
 		bool fInputReceived = false;
@@ -681,6 +744,9 @@ void SkipDialogVoiceLine(DIALOG* pdialog)
 
 void HandleDialogEvents(DIALOG* pdialog)
 {
+#ifdef CANE_MULTIPLAYER
+    if(!PrepareNativeDialogAudio(pdialog))return;
+#endif
 	if (pdialog->ideCur >= pdialog->cde)
 		return;
 
@@ -706,6 +772,9 @@ void HandleDialogEvents(DIALOG* pdialog)
 
 void StartDialog(DIALOG* pdialog, PO* ppo)
 {
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::startOnlineDialogue(pdialog, ppo)) return;
+#endif
 	if (ppo == nullptr)
 	{
 		g_binoc.pdialogPlaying = pdialog;
@@ -718,6 +787,9 @@ void StartDialog(DIALOG* pdialog, PO* ppo)
 bool FDialogRunning(DIALOG* pdialog)
 {
 	if (!pdialog) return false;
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::onlineDialogueBusy(pdialog)) return true;
+#endif
 	return pdialog->dialogs == DIALOGS_Playing;
 }
 
@@ -753,12 +825,18 @@ void TriggerDialog(DIALOG* pdialog)
 		}
 	}
 
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::triggerOnlineDialogue(pdialog)) return;
+#endif
 	SetDialogDialogs(pdialog, dialogs);
 
 }
 
 void UntriggerDialog(DIALOG* pdialog)
 {
+#ifdef CANE_MULTIPLAYER
+	cane::coop::untriggerOnlineDialogue(pdialog);
+#endif
 	if ((pdialog->dialogs != DIALOGS_Triggered) && (pdialog->dialogs != DIALOGS_Playing))
 		SetDialogDialogs(pdialog, DIALOGS_Enabled);
 }
@@ -784,6 +862,12 @@ void AddDialogEquivalence(DIALOG* pdialog, int wid, int oid)
 
 void UpdateDialog(DIALOG* pdialog, float dt)
 {
+#ifdef CANE_MULTIPLAYER
+    if(pdialog->nativeAudioPending) {
+        if(PrepareNativeDialogAudio(pdialog))SetDialogDialogs(pdialog,DIALOGS_Playing);
+        return;
+    }
+#endif
 	if (pdialog->execution != DialogExecution::Gameplay)
 	{
 		if (pdialog->execution == DialogExecution::PersonalReplay && pdialog->dialogs == DIALOGS_Playing)
@@ -792,6 +876,9 @@ void UpdateDialog(DIALOG* pdialog, float dt)
 	}
 	if (!FDialogCommitsGameplay(pdialog))
 		return;
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::deferOnlineDialogue(pdialog)) return;
+#endif
 	UpdateAlo(pdialog, dt);
 
 	DIALOGS dialogs = pdialog->dialogs;
@@ -819,6 +906,9 @@ void UpdateDialog(DIALOG* pdialog, float dt)
 	DIAPI diapi{};
 	PO* ppo = PpoCur();
 
+#ifdef CANE_MULTIPLAYER
+	if (!cane::coop::onlineDialogueAvailability(pdialog, &diapi))
+#endif
 	{
 	const bool fCameraPolicyActive = FActiveCplcy(&g_pcm->cpman) != 0;
 	if (fCameraPolicyActive)
@@ -891,6 +981,9 @@ void UpdateDialog(DIALOG* pdialog, float dt)
 			}
 
 			if (g_fSkipBinocDialogs &&
+#ifdef CANE_MULTIPLAYER
+				!cane::coop::onlineEngineActive() &&
+#endif
 				g_binoc.pdialogPlaying == pdialog &&
 				pdialog->fNoSkip == 0 &&
 				!FDialogSkipProtected(pdialog) &&
@@ -1166,6 +1259,11 @@ void HandleDialogEvent(DIALOG* pdialog, DE* pde)
 		default:
 		break;
 	}
+#ifdef CANE_MULTIPLAYER
+	if (FDialogCommitsGameplay(pdialog) && pdialog->ideCur >= 0 && pdialog->ideCur < pdialog->cde &&
+		pde == &pdialog->ade[pdialog->ideCur])
+		cane::coop::recordOnlineDialogueCue(pdialog, pdialog->ideCur);
+#endif
 }
 
 void DeleteDialog(DIALOG* pdialog)

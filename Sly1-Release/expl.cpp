@@ -1,6 +1,9 @@
 #include "expl.h"
 #include "explg.h"
 #include "expls.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 namespace
 {
@@ -199,6 +202,9 @@ void FireExplsExplso(EXPLS* pexpls, EXPLSO* pexplso)
         cParticle = pexplso->cParticle;
     else
         cParticle = static_cast<int>(GRandInRange(pexpls->lmcParticle.gMin, pexpls->lmcParticle.gMax));
+#ifdef CANE_MULTIPLAYER
+    cane::coop::recordOnlineStyleBurst(pexpls,*pexplso,cParticle);
+#endif
 
     if (pexplso->grfexplso & 1)
         emitb.emito.paloReference = pexplso->paloReference;

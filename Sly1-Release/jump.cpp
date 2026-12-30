@@ -7,6 +7,13 @@
 #include "rail.h"
 #include "hnd.h"
 #include "movetrig.h"
+#ifdef CANE_MULTIPLAYER
+#include "platform/movement_math.h"   // (what a guest computes ahead must be bit for bit what the game does)
+#endif
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#endif
 void PresetJtAccelJump(JT* pjt)
 {
     AccelSoTowardMatSmooth(pjt, g_clock.dt, &pjt->matTarget, &pjt->smpSpin);
@@ -66,6 +73,13 @@ void PresetJtAccelJump(JT* pjt)
     if (pjt->pjsgCur != nullptr)
         return;
 
+#ifdef CANE_MULTIPLAYER
+    const bool initial = pjt->jtbs == 0;
+    glm::vec3 dv = cane::movement::airAcceleration(pjt->xf.v, pjt->vTargetCoast,
+        initial ? RVX_JtInitAccel : RVX_JtAccel, initial ? RVX_JtInitDecel : RVX_JtDecel,
+        initial ? RVY_JtInitAccel : RVY_JtAccel, VZ_JtTerminal * std::sqrt(pjt->rGravity),
+        pjt->jtbs != 6 ? RVZ_JtTerminal : 0.0f);
+#else
     glm::vec3 vAirSteer(pjt->xf.v.x, pjt->xf.v.y, 0.0f);
     const float svAir = glm::length(vAirSteer);
 
@@ -107,6 +121,7 @@ void PresetJtAccelJump(JT* pjt)
     }
 
     glm::vec3 dv = matJt * dvLocal;
+#endif
     AddSoAcceleration(pjt, &dv);
 }
 
@@ -132,6 +147,10 @@ void UpdateJtActiveJump(JT* pjt)
         {
             pjt->vTarget = -(glm::transpose(pjt->matTarget) * vJoy);
 
+#ifdef CANE_MULTIPLAYER
+            pjt->vTargetCoast = cane::movement::airCoast(pjt->xf.v, vJoy,
+                ((pjt->jtbs == 0) && (pjt->jtjj != 3)) || pjt->fShortenJump);
+#else
             if (((pjt->jtbs == 0) && (pjt->jtjj != 3)) || pjt->fShortenJump)
                 pjt->vTargetCoast = vJoy;
             else
@@ -157,6 +176,7 @@ void UpdateJtActiveJump(JT* pjt)
                     pjt->vTargetCoast = vJoy;
             }
 
+#endif
             break;
         }
     }
@@ -207,6 +227,9 @@ void UpdateJtActiveJump(JT* pjt)
 
     for (HBSK* phbsk = g_dlHbsk.phbskFirst; phbsk != nullptr; phbsk = phbsk->dleHbsk.phbskNext)
     {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive() && !FCanUseHbsk(phbsk,pjt)) continue;
+#endif
         const glm::vec3 dposWorld = phbsk->xf.posWorld - pjt->xf.posWorld;
 
         if (glm::dot(glm::vec2(dposWorld), glm::vec2(dposWorld)) > 360000.0f)
@@ -319,6 +342,10 @@ void UpdateJtActiveJump(JT* pjt)
 
     if (phbskBest != nullptr)
     {
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive() && pjt->phbsk != phbskBest) ReleasePlayerHbsk(pjt);
+        if (cane::coop::onlineEngineActive() && !FReserveHbsk(phbskBest,pjt)) return;
+#endif
         if (pjt->phbsk != phbskBest)
         {
             RecalcSwOxfFilterForObject(pjt->psw, (SO*)phbskBest);
@@ -928,6 +955,15 @@ void UpdateJtJump(JT* pjt)
     }
 
     // Track how the stick moved during the initial portion of the jump.
+#ifdef CANE_MULTIPLAYER
+    bool shorten = pjt->fShortenJump;
+    const int jtjj = cane::movement::jumpStick(pjt->jtjj, pjt->uJoyDeflect, g_clock.t - pjt->mpjtjjt[0],
+        g_clock.t - pjt->mpjtjjt[1], DT_JtJtjjInit, DT_JtJtjjFull, shorten);
+    if (jtjj != pjt->jtjj)
+        pjt->mpjtjjt[jtjj] = g_clock.t;
+    pjt->jtjj = jtjj;
+    pjt->fShortenJump = shorten;
+#else
     switch (pjt->jtjj)
     {
         case 0:
@@ -958,6 +994,7 @@ void UpdateJtJump(JT* pjt)
             pjt->fShortenJump = 1;
         break;
     }
+#endif
 
     // Edge grabs take priority over the normal jump-state update.
     int ixpd = 0;
@@ -1244,8 +1281,13 @@ void GetJtJumpVelocity(JT* pjt, glm::vec3* pv)
         case 0:
         case 2:
         {
+#ifdef CANE_MULTIPLAYER
+            vzJump = cane::movement::jumpVerticalVelocity(pjt->xf.v.z, pjt->xf.posWorld.z,
+                pjt->posBaseXp.z, DZ_JtStandingJump, pjt->dvGravity.z);
+#else
             const float dz = pjt->xf.posWorld.z - (pjt->posBaseXp.z + DZ_JtStandingJump);
             vzJump = std::sqrt(std::max(2.0f * dz * pjt->dvGravity.z, 0.0f));
+#endif
             break;
         }
 
@@ -1281,11 +1323,16 @@ void GetJtJumpBoostVelocity(JT* pjt, glm::vec3* pv)
 {
     *pv = pjt->xf.v;
 
+#ifdef CANE_MULTIPLAYER
+    pv->z = cane::movement::jumpBoostVelocity(pv->z, { s_clqVzToVzBoost.g0, s_clqVzToVzBoost.g1, s_clqVzToVzBoost.g2 },
+        s_lmVzBoost.gMin, s_lmVzBoost.gMax);
+#else
     const float vz = pv->z;
     const float vzBoost = s_clqVzToVzBoost.g0 + vz * (s_clqVzToVzBoost.g1 + vz * s_clqVzToVzBoost.g2);
     const float vzClamped = glm::clamp(vzBoost, s_lmVzBoost.gMin, s_lmVzBoost.gMax);
 
     pv->z = std::max(pjt->xf.v.z, vzClamped);
+#endif
 }
 
 void StartupJmt()

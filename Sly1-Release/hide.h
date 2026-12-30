@@ -27,6 +27,10 @@ enum HBSKS : int
 class HBSK : public SO
 {
 	public:
+#ifdef CANE_MULTIPLAYER
+    // Reserve before the jump-in animation, not just when parenting finishes.
+    JT* occupant = nullptr;
+#endif
 	HBSKS hbsks;
 	float tHbsks;
 	DLE dleHbsk;
@@ -86,6 +90,12 @@ int  CdartStuckHbsk(HBSK* phbsk);
 DART* PdartOldestHbskStuck(HBSK* phbsk);
 void GetHbskClosestHidePos(HBSK* phbsk, glm::vec3* ppos, float* prad);
 void DeleteHbsk(HBSK *phbsk);
+#ifdef CANE_MULTIPLAYER
+bool FCanUseHbsk(HBSK* barrel, JT* player);
+bool FReserveHbsk(HBSK* barrel, JT* player);
+void ReleasePlayerHbsk(JT* player);
+bool FOccupiedBarrelPlayers(SO* first, SO* second);
+#endif
 
 HSHAPE*NewHshape();
 void InitHshape(HSHAPE* phshape);

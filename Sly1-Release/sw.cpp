@@ -2,6 +2,10 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/coop.h"
 #endif
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#endif
 #include "sound.h"
 #include "debug.h"
 #include "render.h"
@@ -247,6 +251,10 @@ void EnsureSwCallback(SW* psw, PFNMQ pfnmq, void* pvContext, MSGID msgid, std::s
 	for (auto pmq = psw->pmqCallbackFirst; pmq; pmq = pmq->pmqNext)
 	{
 		if (pmq->pfnmq == pfnmq && pmq->pvContext == pvContext && pmq->msgid == msgid && pmq->pvCallbackData.get() == pvCallbackData.get()
+#ifdef CANE_MULTIPLAYER
+            && pmq->initiator==cane::coop::scopedPlayerId()
+            && pmq->initiatorLifetime==cane::coop::playerCallbackLifetime(pmq->initiator)
+#endif
         )
 			return;
 	}
@@ -262,6 +270,10 @@ void PostSwCallback(SW* psw, PFNMQ pfnmq, void* pvContext, MSGID msgid, std::sha
 	pmq->pvContext = pvContext;
 	pmq->msgid = msgid;
 	pmq->pvCallbackData = pvCallbackData;
+#ifdef CANE_MULTIPLAYER
+    pmq->initiator=cane::coop::scopedPlayerId();
+    pmq->initiatorLifetime=cane::coop::playerCallbackLifetime(pmq->initiator);
+#endif
 
 	if (!psw->pmqCallbackLast)
 		psw->pmqCallbackFirst = pmq;
@@ -320,12 +332,35 @@ void ProcessSwCallbacks(SW* psw)
 		psw->pmqCallbackFirst = pmq->pmqNext;
 		pmq->pmqNext.reset();
 
+#ifdef CANE_MULTIPLAYER
+        // A vanished owner cannot hand a queued interaction to the local host.
+        auto* actor=cane::coop::playerAvatar(pmq->initiator);
+        if (!pmq->initiator || (actor && pmq->initiatorLifetime==cane::coop::playerCallbackLifetime(pmq->initiator))) {
+            cane::coop::PlayerContext owner(actor);
 		pmq->pfnmq(static_cast<LO*>(pmq->pvContext), pmq->msgid, pmq->pvCallbackData.get());
+        }
+#else
+		pmq->pfnmq(static_cast<LO*>(pmq->pvContext), pmq->msgid, pmq->pvCallbackData.get());
+#endif
 
 		FreeSwMqList(psw, pmq);
 	}
 }
 
+#ifdef CANE_MULTIPLAYER
+namespace {
+struct ScheduledInitiator {std::weak_ptr<CPair> callback;uint32_t initiator=0;uint64_t lifetime=0;};
+std::map<const CPair*,ScheduledInitiator> s_scheduledInitiators;
+}
+void RecordSwScheduledCallbackInitiator(const std::shared_ptr<CPair>& pcallback)
+{
+    std::erase_if(s_scheduledInitiators,[](const auto& entry){return entry.second.callback.expired();});
+    const auto initiator=cane::coop::scopedPlayerId();
+    if (!pcallback) return;
+    if (!initiator) {s_scheduledInitiators.erase(pcallback.get());return;}
+    s_scheduledInitiators[pcallback.get()]={pcallback,initiator,cane::coop::playerCallbackLifetime(initiator)};
+}
+#endif
 
 void ProcessSwSpliceScheduledCallbacks(SW* psw, float dt)
 {
@@ -357,7 +392,22 @@ void ProcessSwSpliceScheduledCallbacks(SW* psw, float dt)
 			continue;
 		}
 
+#ifdef CANE_MULTIPLAYER
+		{
+			// A callback whose initiator left runs unscoped, as it always has.
+			ALO* actor = nullptr;
+			if (const auto found = s_scheduledInitiators.find(pcallback.get());
+				found != s_scheduledInitiators.end() && found->second.callback.lock() == pcallback) {
+				auto* avatar = cane::coop::playerAvatar(found->second.initiator);
+				if (avatar && found->second.lifetime == cane::coop::playerCallbackLifetime(found->second.initiator)) actor = avatar;
+				s_scheduledInitiators.erase(found);
+			}
+			cane::coop::PlayerContext owner(actor);
 		refRet = RefEval(pcallback->m_ppairNext.get(), psw->pframe.get());
+		}
+#else
+		refRet = RefEval(pcallback->m_ppairNext.get(), psw->pframe.get());
+#endif
 
 		// Mark the outer scheduled-callback entry for removal.
 		plist->m_ref.SetTag(TAGK_None);
@@ -1294,6 +1344,9 @@ void IncrementSwHandsOff(SW* psw)
 {
 	if (++psw->cHandsOff == 1)
 		AddGrfusr(2);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineAuthoredHandsOff(psw);
+#endif
 }
 
 void DecrementSwHandsOff(SW* psw)
@@ -1352,6 +1405,11 @@ void ReleaseSwLetterbox(SW* psw)
 	if (psw->cLetterbox == 0)
 	{
 		g_letterbox.pvtblot->pfnHideBlot(&g_letterbox);
+#ifdef CANE_MULTIPLAYER
+        // A personal map may already have hidden this viewer's native bars.
+        // The actual final lease release still ends shared entry presentation.
+        if(g_letterbox.blots==BLOTS_Hidden)cane::coop::onlineEndEntryTotals();
+#endif
 	}
 }
 

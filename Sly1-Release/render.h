@@ -33,6 +33,10 @@ void DrawProjVolume(int baseVertex, int firstIndex, int indexCount);
 void DrawMurkClear(int baseVertex, int firstIndex, int indexCount);
 void DrawMurkFill(int baseVertex, int firstIndex, int indexCount);
 void DrawTranslucent(int baseVertex, int firstIndex, int indexCount);
+#ifdef CANE_MULTIPLAYER
+// Single depth-writing pass alpha-tested at the glob's alphaTestReference.
+void DrawAlphaTested(int baseVertex, int firstIndex, int indexCount);
+#endif
 void DrawBlip(RPL* prplblip);
 // Per-draw parameters of the glob program (DRAWGL in gl.h). A field keeps its
 // value until changed through PdrawglEdit. IdrawglCurrent returns the record
@@ -128,6 +132,11 @@ extern int g_foreGroundCount;
 extern std::vector <RPL> g_foreGroundPrpl;
 
 extern int g_worldMapCount;
+#ifdef CANE_MULTIPLAYER
+// Models submitted to the last completed world-map pass, glob draws since the counter was last read (diagnostics).
+extern int g_worldMapDrawnCount;
+extern int g_cdrawElements;
+#endif
 extern std::vector <RPL> g_worldMapPrpl;
 
 extern int g_maxCount;

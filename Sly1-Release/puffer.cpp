@@ -8,6 +8,10 @@
 #include "timer.h"
 #include "puffcharger.h"
 #include "crusher.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#endif
 
 PUFFER* NewPuffer()
 {
@@ -142,6 +146,12 @@ void PostPufferLoad(PUFFER* ppuffer)
 
 int PufferMissionPhase(PUFFER* ppuffer)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) {
+        if (!cane::coop::onlineHost()) return ppuffer->replicatedMissionPhase;
+        ppuffer=g_ppuffer;
+    }
+#endif
     OID phase=OID_Nil;
     if (ppuffer && ppuffer->psma) GetSmaCur(ppuffer->psma,&phase);
     return int(phase);
@@ -200,6 +210,9 @@ void PresetPufferAccel(PUFFER* ppuffer, float dt)
 
 int FFilterPuffer(PUFFER* ppuffer, SO* psoOther)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::teammates(ppuffer,psoOther)) return 0;
+#endif
 	if (psoOther->fNoXpsSelf && !FIsBasicDerivedFrom(psoOther, CID_WATER))
 		return 0;
 
@@ -377,6 +390,9 @@ void HandlePufferTimerExpiration(PUFFER* ppuffer, int fActive)
 	if (oidCur == 1012 || oidGoal == 1012)
 		return;
 
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) { cane::coop::failOnlinePufferMission(g_ppuffer); return; }
+#endif
 	SetSmaGoal(g_ppuffer->psma, (OID)1013);
 	UpdatePufferDeathDifficulty(g_ppuffer);
 }
@@ -423,6 +439,9 @@ void UpdatePufferActive(PUFFER* ppuffer, JOY* pjoy, float dt)
 		ppuffer->pemitterFire->pvtlo->pfnRemoveLo(ppuffer->pemitterFire);
 
         auto* mission=ppuffer;
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::playersActive()) mission=g_ppuffer;
+#endif
         if (newlyLit) ++mission->cpufftLift;
 		if (mission->cpufftLift >= mission->cpufftMax)
 		{
@@ -471,6 +490,9 @@ void UpdatePufferActive(PUFFER* ppuffer, JOY* pjoy, float dt)
 	}
 
     // Shared enemy release is advanced once by the host, not by each player.
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) return;
+#endif
     if (PufferMissionPhase(ppuffer)==1011) UpdatePufferPuffcEat(ppuffer);
 }
 
@@ -755,6 +777,9 @@ void PostPuffbLoad(PUFFB* ppuffb)
 
 void LandPuffb(PUFFER* ppuffer, PUFFC* ppuffc)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) ppuffer=g_ppuffer;
+#endif
     if (!ppuffer) return;
 	ROST* prost = ppuffc->prost;
 
@@ -931,6 +956,9 @@ void UpdatePuffcGoal(PUFFC* ppuffc, int fEnter)
 
 	if (ppuffc->sgs > SGS_Dying && ppuffc->sgs < SGS_Attack) {
 		PO* ppo = PpoCur();
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::playersActive()) ppo=cane::coop::nearestLivingAvatar(ppuffc,CID_PUFFER);
+#endif
         if (!ppo) return;
 
 		glm::vec3 offset = ppuffc->xf.posWorld - ppo->xf.posWorld;
@@ -990,6 +1018,9 @@ void UpdatePuffcSgs(PUFFC* ppuffc)
 	float speedMax = glm::mix(1.6, 1.2, uSuck);
 
 	PO* ppo = PpoCur();
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) ppo=cane::coop::nearestLivingAvatar(ppuffc,CID_PUFFER);
+#endif
 
 	if (!ppo) return;
 	float dist = glm::length(ppuffc->xf.posWorld - ppo->xf.posWorld);
@@ -1019,12 +1050,30 @@ void HandlePuffcMessage(PUFFC* ppuffc, MSGID msgid, void* pv)
 void UpdatePuffc(PUFFC* ppuffc, float dt)
 {
 	PUFFER* ppuffer = (PUFFER*)PpoCur();
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) {
+        ppuffer=nullptr;float best=FLT_MAX;
+        for (auto* candidate:cane::coop::livingAvatars(ppuffc->psw))
+            if (candidate->pvtlo->cid==CID_PUFFER) {
+                auto* p=static_cast<PUFFER*>(candidate);
+                if (p->npuffcEaten<g_cPuffChargeMax && p->pvolCollect && FIsLoInWorld(p->pvolCollect) &&
+                    FCheckVolPoint(p->pvolCollect,&ppuffc->xf.posWorld)) {
+                    glm::vec3 center;GetXfmPos(p->pvolCollect,&center);
+                    const auto distance=glm::length2(center-ppuffc->xf.posWorld);
+                    if(distance<best) {best=distance;ppuffer=p;}
+                }
+            }
+    }
+#endif
 
 	if (ppuffer && FIsBasicDerivedFrom(ppuffer, CID_PUFFER) &&
 		ppuffer->pvolCollect != nullptr &&
 		FIsLoInWorld(ppuffer->pvolCollect) &&
 		FCheckVolPoint(ppuffer->pvolCollect, &ppuffc->xf.posWorld))
 	{
+#ifdef CANE_MULTIPLAYER
+        cane::coop::PlayerContext collector(ppuffer);
+#endif
 		WKR wkr = {};
 		wkr.grftak = 2;
 		wkr.ploSource = (LO*)ppuffc;
@@ -1038,6 +1087,10 @@ void UpdatePuffc(PUFFC* ppuffc, float dt)
 
 			ppuffc->pvtlo->pfnRemoveLo(ppuffc);
 			ppuffer->npuffcEaten = glm::min(ppuffer->npuffcEaten + 1, g_cPuffChargeMax);
+#ifdef CANE_MULTIPLAYER
+            if(cane::coop::playersActive()) g_ppuffer->tNextPuffcEat=g_clock.t+DT_PuffcEaten;
+            else
+#endif
 			ppuffer->tNextPuffcEat = g_clock.t + DT_PuffcEaten;
 
 			return;
@@ -1050,6 +1103,9 @@ void UpdatePuffc(PUFFC* ppuffc, float dt)
 int FDetectPuffc(PUFFC* ppuffc)
 {
 	PO* ppo = PpoCur();
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) ppo=cane::coop::nearestLivingAvatar(ppuffc,CID_PUFFER);
+#endif
 
 	if (ppo == nullptr || !FIsBasicDerivedFrom(ppo, CID_PUFFER)) {
 		return false;

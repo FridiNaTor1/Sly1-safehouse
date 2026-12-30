@@ -32,6 +32,15 @@ void QueueCutsceneFileName(const char* fileName);
 bool FCutscenePending();
 bool FCutscenePlaying();
 void ExecutePendingCutscenes();
+#ifdef CANE_MULTIPLAYER
+// For the online movie player (ThiefRush's network/movie_player.cpp): the session owns the media clock, so it takes
+// the queued movies over and draws their frames itself.
+int PopPendingCutscene();
+void ClearPendingCutscenes();
+void MovieFiles(const CUTSCENEINFO& info, std::filesystem::path* pvideo, std::filesystem::path* paudio);
+bool PresentMovieFrame(unsigned int texture, float videoAspect, bool swap);
+bool FStartupSplash(const CUTSCENEINFO& info);
+#endif
 
 struct VTFMV
 {

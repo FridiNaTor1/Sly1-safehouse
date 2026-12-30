@@ -1,5 +1,8 @@
 #include "sm.h"
 #include "aseg.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 SM* NewSm()
 {
@@ -293,6 +296,12 @@ void SetSmaGoal(SMA* psma, OID oid)
 {
 	if (psma == nullptr)
 		return;
+#ifdef CANE_MULTIPLAYER
+	// Preserve the one native transition, but do not launch Last Call's lift
+	// before the declared party's delayed walk has actually boarded it.
+	if (cane::coop::onlineDeferLastCallBoarding(psma, int(oid)))
+		return;
+#endif
 
 	const int ismsGoal = oid == OID_Nil ? -1 : IsmsFindSmRequired(psma->psm, oid);
 	if (ismsGoal == psma->ismsGoal)

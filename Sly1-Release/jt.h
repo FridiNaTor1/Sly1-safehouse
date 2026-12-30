@@ -577,6 +577,11 @@ class JT : public STEP
 
     ALO* psoDisplacePending;
     ALO* psoDisplacePendingSecondary;
+#ifdef CANE_MULTIPLAYER
+    // Client presentation only; never serialized as part of a native save.
+    uint8_t replicaTraversalCamera = 0;
+    glm::vec3 replicaCameraOffset{}, replicaCameraVelocity{};
+#endif
 };
 
 JT*  NewJt();

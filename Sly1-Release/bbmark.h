@@ -13,6 +13,9 @@ void FreeSwOx(SW* psw, OX* pox);
 int  IoxaFromPoxa(SW* psw, OXA* poxa);
 void UpdateSwAaox(SW* psw);
 void RecalcSwXpAll(SW* psw, int fCenterXp);
+#ifdef CANE_MULTIPLAYER
+void CheckOwnedContactPass();
+#endif
 void AddSwAaobrObject(SW* psw, SO* pso);
 void RemoveSwAaobrObject(SW* psw, SO* pso);
 void InvalidateSwAaox(SW* psw);

@@ -6,6 +6,12 @@
 #include "rip.h"
 #include "puffer.h"
 #include "jt.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/players.h"
+#include "network/authority.h"
+#include "find.h"
+#endif
 
 WATER* NewWater()
 {
@@ -230,6 +236,9 @@ void UpdateWater(WATER* pwater, float dt)
     {
         SO* psoOther = pox->psoOther;
         pox = pox->poxNext;
+#ifdef CANE_MULTIPLAYER
+        cane::coop::PlayerContext contactContext(psoOther);
+#endif
 
         if (psoOther->gBuoyancy < 0.0001f)
             continue;
@@ -330,6 +339,86 @@ void UpdateWater(WATER* pwater, float dt)
         UpdateWaterMergeGroup(pwater);
 }
 
+#ifdef CANE_MULTIPLAYER
+// Online owner step: only the host updates WATER, for every target. The owner
+// steps just its own avatar, so its vehicle had no buoyancy, current or water
+// messages and sank (a puffer) apart from the host's result. Keep that one
+// target in each water's target list as UpdateWater would; the water itself,
+// splashes and freeze groups stay the host's. Sly's water state stays the
+// host's decision, as before.
+void UpdateSwOwnedWater(SW* psw, SO* pso)
+{
+    if (psw == nullptr || pso == nullptr || FIsBasicDerivedFrom(pso, CID_JT) || !FIsLoInWorld(pso))
+        return;
+
+    LO* aplo[32];
+    const int cplo = std::min(CploFindSwObjectsByClass(psw, 5, CID_WATER, nullptr, 32, aplo), 32);
+
+    for (int iplo = 0; iplo < cplo; ++iplo)
+    {
+        WATER* pwater = static_cast<WATER*>(aplo[iplo]);
+
+        if (pwater->bspc.absp.size() == 0)
+            continue;
+
+        std::shared_ptr<XA>* ppxa = &pwater->pxaTargets;
+
+        while (*ppxa != nullptr && (*ppxa)->psoTarget != pso)
+            ppxa = &(*ppxa)->pxaNextTarget;
+
+        const bool fWasInWater = *ppxa != nullptr;
+        const bool fIsInWater = pso->gBuoyancy >= 0.0001f && !pso->fNoXpsAll && !pso->fLockedSelf &&
+            UGetWaterSubmerged(pwater, pso, nullptr, nullptr) != 0.0f;
+
+        // A spawn reset or a life spent out of the world may leave the target
+        // listed while the avatar dropped its own link or water (a puffer's
+        // pwater): enter again, as UpdateWater would after removing it.
+        bool fReenter = false;
+
+        if (fWasInWater && fIsInWater)
+        {
+            bool fLinked = false;
+
+            for (XA* pxa = pso->pxa; pxa != nullptr && !fLinked; pxa = pxa->pxaNextSource)
+                fLinked = pxa == ppxa->get();
+
+            if (!fLinked)
+                AddSoXa(pso, ppxa->get());
+
+            fReenter = !fLinked || !pso->fWater ||
+                (pso->pvtlo->cid == CID_PUFFER && static_cast<PUFFER*>(pso)->pwater == nullptr);
+        }
+
+        if (fWasInWater == fIsInWater && !fReenter)
+            continue;
+
+        if (fIsInWater && !fWasInWater)
+        {
+            std::shared_ptr<XA> pxa = std::make_shared<XA>();
+            pxa->psoSource = pwater;
+            pxa->psoTarget = pso;
+            pxa->pxaNextTarget = pwater->pxaTargets;
+            pwater->pxaTargets = pxa;
+            AddSoXa(pso, pxa.get());
+        }
+        else if (!fIsInWater)
+        {
+            std::shared_ptr<XA> pxa = *ppxa;
+            *ppxa = pxa->pxaNextTarget;
+            pxa->pxaNextTarget.reset();
+            RemoveSoXa(pso, pxa.get());
+        }
+
+        pso->fWater = fIsInWater;
+
+        MSGWATER msgwater;
+        msgwater.pwater = pwater;
+        msgwater.pso = pso;
+
+        pso->pvtlo->pfnSendLoMessage(pso, fIsInWater ? MSGID_water_entered : MSGID_water_left, &msgwater);
+    }
+}
+#endif
 
 void AddWaterExternalAccelerations(WATER* pwater, XA* pxa, float dt)
 {
@@ -495,6 +584,12 @@ void WakeSoWater(SO* pso, WATER* pwater, float dt, glm::vec3* pvCurrent, glm::ve
 {
     if (!pwater->fSplash)
         return;
+#ifdef CANE_MULTIPLAYER
+    // An owner's step predicts only motion: the host's wake for the same
+    // vehicle reaches every peer as replicated ripples and sound.
+    if (cane::coop::onlineOwnedSimulationTick())
+        return;
+#endif
 
     const float relativeSpeed  = glm::length(*pvCurrent - pso->xf.v);
     const bool useWakeInterval = dt <= GRandInRange(0.0f, 3.0f);
@@ -551,6 +646,9 @@ void WakeSoWater(SO* pso, WATER* pwater, float dt, glm::vec3* pvCurrent, glm::ve
         return;
 
     pripple->pvtrip->pfnInitRip(pripple, pposSurface, gScale, nullptr);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::recordOnlineRippleBurst(pwater,{pposSurface->x,pposSurface->y,pposSurface->z},gScale,false);
+#endif
 
     if (ppuffer != nullptr)
         ppuffer->tWakeRipple = g_clock.t;

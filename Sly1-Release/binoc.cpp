@@ -726,6 +726,12 @@ void UpdateBinocActiveFilter(BINOC* pbinoc, JOY* pjoy)
 
 void UpdateBinocActive(BINOC* pbinoc, JOY* pjoy)
 {
+#ifdef CANE_MULTIPLAYER
+    // A private-stage dialogue can wait for copied audio while the native
+    // binocular overlay is opening. Its LO need not be in the update list.
+    if(pbinoc->pdialogPlaying && pbinoc->pdialogPlaying->nativeAudioPending)
+        UpdateDialog(pbinoc->pdialogPlaying,0.f);
+#endif
     if (pbinoc->binocs == BINOCS_Peek)
     {
         SMP smpReticle =

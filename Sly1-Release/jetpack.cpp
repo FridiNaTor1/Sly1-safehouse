@@ -12,6 +12,12 @@
 #include "rwm.h"
 #include "shd.h"
 #include "sm.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/engine.h"
+#include "network/players.h"
+#include "network/lifecycle.h"
+#endif
 
 #include <algorithm>
 #include <cstddef>
@@ -189,6 +195,15 @@ void PresetJetpackAccel(JETPACK* pjetpack, float dt)
     if (pjetpack->jpk < JETPACKS_Dead)
     {
         CalculateJetpackTarget(pjetpack, &posTarget, &vTarget);
+#ifdef CANE_MULTIPLAYER
+        // Teammates sharing this flight basis repel only when close.
+        float lateral = 0.0f, vertical = 0.0f;
+        if (cane::coop::onlineJetpackSeparation(pjetpack, false, &lateral, &vertical))
+        {
+            posTarget.y += lateral;
+            posTarget.z += vertical;
+        }
+#endif
 
 		// Retail discards CalculateJetpackTarget's derivative here and transforms
 		// a zero target velocity.  Feeding the derivative into the spring makes
@@ -219,6 +234,13 @@ void UpdateJetpack(JETPACK* pjetpack, float dt)
     if (pjetpack->fExitPending != 0)
     {
         pjetpack->fExitPending = 0;
+#ifdef CANE_MULTIPLAYER
+        if (cane::coop::onlineEngineActive()) {
+            // The host lifecycle owns fatal flight recovery. The legacy exit
+            // cannot transfer another player's actor or apply a second death.
+            InvalidateSwXpForObject(pjetpack->psw,pjetpack,7);
+        } else
+#endif
         if (g_pjt != nullptr)
         {
             g_pjt->pvtlo->pfnAddLo(g_pjt);
@@ -510,6 +532,9 @@ void OnJetpackActive(JETPACK* pjetpack, int fActive, PO* ppoOther)
 
 int FInvulnerableJetpack(JETPACK* pjetpack, ZPK zpk)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineSpawnProtected(pjetpack)) return 1;
+#endif
     if (zpk == ZPK_Pit)
         return 1;
     if (pjetpack->jpk == JETPACKS_Charm || pjetpack->jpk == JETPACKS_Dead)
@@ -521,6 +546,12 @@ int FInvulnerableJetpack(JETPACK* pjetpack, ZPK zpk)
 
 int FTakeJetpackDamage(JETPACK* pjetpack, ZPR* pzpr)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive()) return 0;
+    cane::coop::PlayerContext owner(pjetpack);
+    if (pzpr->ploSource && FIsBasicDerivedFrom(pzpr->ploSource, CID_ALO) &&
+        cane::coop::teammates(pjetpack, static_cast<ALO*>(pzpr->ploSource))) return 0;
+#endif
     if (FInvulnerableJetpack(pjetpack, pzpr->zpk))
         return 0;
 
@@ -541,6 +572,10 @@ int FTakeJetpackDamage(JETPACK* pjetpack, ZPR* pzpr)
     }
     else
         SetJetpackState(pjetpack, JETPACKS_Dead);
+#ifdef CANE_MULTIPLAYER
+    // The host's recovery state and lurch stand; the owner adopts them.
+    cane::coop::recordHostAvatarChange(pzpr->ploSource, pjetpack);
+#endif
 
     MSGDMG msgdmg = { pjetpack, pzpr->ploSource };
     pjetpack->pvtlo->pfnSendLoMessage(pjetpack, MSGID_damaged, &msgdmg);
@@ -580,6 +615,9 @@ void HandleJetpackMessage(JETPACK* pjetpack, MSGID msgid, void* pv)
 
 void SetJetpackState(JETPACK* pjetpack, JPK jpk)
 {
+#ifdef CANE_MULTIPLAYER
+    if (jpk==JETPACKS_Dead && cane::coop::reportOnlineDeath(pjetpack)) return;
+#endif
     if (pjetpack->jpk == jpk)
         return;
 
@@ -618,9 +656,22 @@ void ResetJetpackTransform(JETPACK* pjetpack)
     glm::vec3 pos{};
     glm::vec3 v{};
     CalculateJetpackTarget(pjetpack, &pos, &v);
+#ifdef CANE_MULTIPLAYER
+    // Line the party up across the target instead of stacking it.
+    float lateral = 0.0f, vertical = 0.0f;
+    if (cane::coop::onlineJetpackSeparation(pjetpack, true, &lateral, &vertical))
+    {
+        pos.y += lateral;
+        pos.z += vertical;
+    }
+#endif
     CalculateAloTransformAdjust(pjetpack->paloMovementBasis, nullptr, &pos, nullptr, &v, nullptr);
     pjetpack->pvtalo->pfnTranslateAloToPos(pjetpack, &pos);
     pjetpack->pvtalo->pfnSetAloVelocityVec(pjetpack, &v);
+#ifdef CANE_MULTIPLAYER
+    // A scripted reset bypasses TriggerWarp.
+    cane::coop::recordHostAvatarChange(pjetpack, pjetpack);
+#endif
 }
 
 void DeleteJetpack(JETPACK* pjetpack)

@@ -4,6 +4,9 @@
 #include "ui.h"
 #include "content.h"
 #include "mb.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 #include "binoc.h"
 #include "wm.h"
 #include "logo.h"
@@ -328,6 +331,9 @@ void UpdateUi(UI* pui)
 
         const bool fPausePressed = pjoy->IsPressed(BTN_START);
         const bool fControllerMissing = pjoy->joys == JOYS_Searching && g_clock.t >= 5.0f
+#ifdef CANE_MULTIPLAYER
+            && !cane::coop::onlineEngineActive()
+#endif
             ;
 
         if (fPausePressed || fControllerMissing)

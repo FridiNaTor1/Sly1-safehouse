@@ -1,6 +1,9 @@
 #include "call.h"
 #include "gui_layout.h"
 #include "jt.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 void StartupCall(CALL* pcall)
 {
@@ -24,6 +27,9 @@ void UpdateCall(CALL* pcall)
     UpdateBlot(pcall);
 
     const bool fDialogAvailable =
+#ifdef CANE_MULTIPLAYER
+        cane::coop::onlineEngineActive() ? cane::coop::onlineCallDialogue() != nullptr :
+#endif
         pcall->pdialogTriggered != nullptr;
     const bool fPlayerCanCall = g_pjt == nullptr || g_pjt->jts != 6;
     const bool fUiCanShowCall = g_ui.uis == UIS_Playing && g_ui.cpblotActive < 2;

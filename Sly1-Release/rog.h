@@ -267,6 +267,10 @@ void UpdateRov(ROV* prov, float dt);
 void ReadRovJoystick(ROV* prov, JOY* pjoy);
 ROVS RovsNextRov(ROV* prov);
 void SetRovRovs(ROV* prov, ROVS rovs);
+#ifdef CANE_MULTIPLAYER
+// The host commits the shared exit once after preparing each owned vehicle.
+void AscendRovForParty(ROV* prov);
+#endif
 ROVTS RovtsNextRov(ROV* prov);
 void SetRovRovts(ROV* prov, ROVTS rovts);
 void HandleRovMessage(ROV* prov, MSGID msgid, void* pv);

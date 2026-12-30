@@ -265,6 +265,12 @@ struct SUBGLOB
 #ifdef CANE_DEKO3D
 	int8_t dyshConstantAlpha = -1; // all vertices share one alpha (render.cpp DrawDysh), -1 until checked
 #endif
+#ifdef CANE_MULTIPLAYER
+	// (first, count) index ranges drawn instead of the whole subglob: the triangles of a converted map that can be
+	// seen. -1 = none.
+	const uint32_t* pdrawRanges = nullptr;
+	int cdrawRanges = -1;
+#endif
 };
 
 struct SUBGLOBI
@@ -336,6 +342,11 @@ struct GLOB // NOT DONE
 	struct BLOT* pblot;
 	OID oid;
 	char* pchzName;
+#ifdef CANE_MULTIPLAYER
+	// Material state of a converted map: drawn from both sides, hard alpha test threshold (>= 0).
+	bool fTwoSided = false;
+	float alphaTestReference = -1.0f;
+#endif
 };
 
 struct GLOBI

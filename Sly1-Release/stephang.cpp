@@ -4,6 +4,9 @@
 #include "pipe.h"
 #include "bbmark.h"
 #include "actval.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 
 void PostJtLoadSwing(JT* pjt, BL* ablSwing, ASEGBL** ppasegbl)
 {
@@ -234,6 +237,18 @@ void CalculateJtHangAccel(JT* pjt)
         pjt->afxHang[0].dv = acceleration;
     else
         AnticipateJtForce(pjt, pjt->pxaHang->psoTarget, &posHnd, &acceleration, pjt->afxHang);
+#ifdef CANE_MULTIPLAYER
+    // The host replays a guest's swing from that owner's pose and velocity,
+    // which its owner simulated against its own view of the hook. Forces
+    // anticipated from those placed states pumped the shared hook (crane,
+    // swinging ring) every tick and multiplied with each further hanger. The
+    // host's hook keeps native physics from its own (loopback) hanger only;
+    // every peer presents that one host pose and hangs its owner from it.
+    int jtbsOwner = -1;
+    float dsOwner = 0.0f;
+    if (pjt->pxaHang != nullptr && cane::coop::onlineOwnerLocomotion(pjt, 3, &jtbsOwner, &dsOwner))
+        pjt->afxHang[1] = FX{};
+#endif
 }
 
 void PresetJtAccelHang(JT* pjt)
@@ -371,6 +386,13 @@ void UpdateJtActiveHang(JT* pjt, JOY* pjoy)
         break;
     }
 
+#ifdef CANE_MULTIPLAYER
+    // A teammate's avatar on the host swings as its owner swung.
+    int jtbsOwner = -1;
+    float dsOwner = 0.0f;
+    if (cane::coop::onlineOwnerLocomotion(pjt, 3, &jtbsOwner, &dsOwner) && jtbsOwner >= 50 && jtbsOwner <= 53)
+        jtbsNext = jtbsOwner;
+#endif
     SetJtJts(pjt, 3, jtbsNext);
     CalculateJtHangAccel(pjt);
 

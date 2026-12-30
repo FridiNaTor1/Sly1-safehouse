@@ -2,6 +2,10 @@
 #include "pnt.h"
 #include "xform.h"
 #include "bbmark.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#endif
 
 BARRIER* NewBarrier()
 {
@@ -133,6 +137,10 @@ void UpdateBarrier(BARRIER* pbarrier, float dt)
         default:
         break;
     }
+#ifdef CANE_MULTIPLAYER
+    // The return bypasses TriggerWarp; a participant's avatar adopts it.
+    cane::coop::recordHostAvatarChange(pbarrier, warpedObject);
+#endif
 
     pbarrier->psoWarp = nullptr;
     pbarrier->psoLastWarped = warpedObject;
@@ -172,6 +180,10 @@ int FIgnoreBarrierIntersection(BARRIER* pbarrier, SO* psoOther)
 
 void NotifyBarrierImpact(BARRIER* pbarrier, XP* pxp, int ixpd)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext impactOwner(pxp->axpd[1-ixpd].psoRoot);
+    cane::coop::recordOnlineContact(pbarrier,pxp->axpd[1-ixpd].psoRoot,"barrier-impact");
+#endif
     HandleLoSpliceEvent((LO*)pbarrier, 2, 0, nullptr);
 
     void* apvArgs[1] = { &pxp->axpd[1 - ixpd].psoLeaf };

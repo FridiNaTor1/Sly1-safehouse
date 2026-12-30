@@ -1,5 +1,8 @@
 #include "mine.h"
 #include "jt.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#endif
 
 MINE* NewMine()
 {
@@ -47,6 +50,15 @@ void DeployJtMine(JT* pjt)
 
 int FIgnoreMineIntersection(MINE* pmine, SO* pso)
 {
+#ifdef CANE_MULTIPLAYER
+    const auto owner=cane::coop::playerOwner(pmine);
+    if (owner) {
+        // Physics admission is not necessarily inside the thrower's callback
+        // scope. Use allocation ownership, including owned body attachments.
+        if (owner==cane::coop::playerOwner(pso)) return true;
+        return FIgnoreSoIntersection(pmine,pso);
+    }
+#endif
     if (reinterpret_cast<JT*>(pso) == g_pjt)
         return true;
 

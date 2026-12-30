@@ -1,3 +1,6 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 #include "stepcane.h"
 #include "jt.h"
 #include "target.h"
@@ -28,6 +31,13 @@ void SetJtJtcs(JT* pjt, int jtcs)
     if (jtcs != -1 && jtcsOld != -1)
         fContinueAseg = jtcs == s_mjtcsjtcsSweepTransition[jtcsOld];
 
+#ifdef CANE_MULTIPLAYER
+    // Online, replica presentation and host corrections can assign a sweep
+    // state without its overlay (Clockwerk's ground phase change resumes a
+    // guest's swing this way). There is no clip to continue: start afresh.
+    if (fContinueAseg && pjt->pasegaJtcs == nullptr && cane::coop::onlineEngineActive())
+        fContinueAseg = false;
+#endif
 
     if (pjt->psoSweepEffect != nullptr && !fContinueAseg)
         pjt->psoSweepEffect->pvtlo->pfnRemoveLo(pjt->psoSweepEffect);
@@ -354,6 +364,11 @@ void UpdateJtActiveCane(JT* pjt, JOY* pjoy)
 
 void ChooseJtAttackTarget(JT* pjt, GRFTAK grftak, glm::vec3* pposNaturalLocal, float dtProj, float dradMax, TARGET** pptarget, glm::vec3* pdposProj)
 {
+#ifdef CANE_MULTIPLAYER
+    // Prop Hunt needs deliberate aim. Authored targets only name real map
+    // objects and would pull the hunter away from a player's disguise.
+    if(cane::coop::onlinePropHuntActive()){*pptarget=nullptr;*pdposProj={};return;}
+#endif
     constexpr float S_TargetBestInitial = 300.0f;
 
     TARGET* ptargetBest = nullptr;

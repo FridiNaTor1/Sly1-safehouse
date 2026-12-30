@@ -401,6 +401,12 @@ void UpdateMbgSgs(MBG* pmbg)
 
         // Hold while the Sly being pursued is stunned.
         JT* pjtStun = g_pjt;
+#ifdef CANE_MULTIPLAYER
+        if (FTargetAllPlayers()) {
+            ALO* paloEnemy = pmbg->pvtmbg->pfnPsoEnemyStepguard(pmbg);
+            pjtStun = paloEnemy ? cane::coop::playerActor(cane::coop::playerOwner(paloEnemy)) : nullptr;
+        }
+#endif
         if (pjtStun != nullptr && pjtStun->fStun != 0)
             return;
 

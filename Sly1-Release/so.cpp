@@ -1,4 +1,11 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#endif
 #include "so.h"
+#ifdef CANE_MULTIPLAYER
+#include "platform/movement_math.h"   // (what a guest computes ahead must be bit for bit what the game does)
+#endif
 #include "proxy.h"
 #include "bbmark.h"
 #include "clip.h"
@@ -579,6 +586,13 @@ void ProjectSoLvo(SO* pso, float dt)
 
 void ProjectSoTransform(SO* pso, float dt, int fForce)
 {
+#ifdef CANE_MULTIPLAYER
+	// Held party followers also suspend their local collision morph. Their
+	// native STEP update is paused, so its previous morph velocities must not
+	// keep accumulating before the base transform's presentation guard runs.
+	if (cane::coop::onlineScriptedFollowerPose(pso))
+		return;
+#endif
 	if (pso->plvo != nullptr) 
 		ProjectSoLvo(pso, dt);
 	
@@ -926,6 +940,9 @@ void TranslateSoToPosSafe(SO* pso, glm::vec3* ppos, glm::vec3* pdpos)
 	retry:
 	pso->pvtalo->pfnTranslateAloToPos(pso, &pos);
 	RecalcSwXpAll((SW*)pso->psw, 0);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::recordOnlineRecoverySafe(pso, unsigned(9-tries));
+#endif
 
 	OX* pox = pso->poxa->pox;
 
@@ -937,6 +954,11 @@ void TranslateSoToPosSafe(SO* pso, glm::vec3* ppos, glm::vec3* pdpos)
 		{
 			if (pxp->gDist < -2.0f)
 			{
+#ifdef CANE_MULTIPLAYER
+                // This is the exact first contact selected by the original
+                // retry loop, before its counter or position is changed.
+                cane::coop::recordOnlineRecoverySafe(pso, unsigned(9-tries), pox, pxp);
+#endif
 				tries--;
 				pos += *pdpos;
 
@@ -1255,6 +1277,10 @@ void RenumberSo(SO* pso, int* pcpso, SO** apso)
 
 int FIgnoreSoIntersection(SO* pso, SO* psoOther)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::teammates(pso, psoOther) && !cane::coop::onlineRacingCollision(pso,psoOther) &&
+        !FOccupiedBarrelPlayers(pso,psoOther)) return 1;
+#endif
 	if (pso->fIgnoreLocked || pso->fLockedAll)
 	{
 		if (psoOther->fLockedAll)
@@ -2356,6 +2382,10 @@ void GenerateSoSpliceTouchingEvents(SO* pso)
 
 				if (!fAlreadyTouching)
 				{
+#ifdef CANE_MULTIPLAYER
+                    cane::coop::PlayerContext contactContext(psoInContact);
+                    cane::coop::recordOnlineContact(pso,psoInContact,"touch");
+#endif
 					void* pvArgs = &psoInContact;
 					HandleLoSpliceEvent(pso, 6, 1, &pvArgs);
 				}
@@ -2385,6 +2415,10 @@ void GenerateSoSpliceTouchingEvents(SO* pso)
 
 		if (!fStillTouching)
 		{
+#ifdef CANE_MULTIPLAYER
+            cane::coop::PlayerContext contactContext(pstso->psoTouch);
+            cane::coop::recordOnlineContact(pso,pstso->psoTouch,"untouch");
+#endif
 			void* pvArgs = pstso.get();
 			HandleLoSpliceEvent(pso, 7, 1, &pvArgs);
 		}
@@ -2772,12 +2806,16 @@ void AccelSoTowardMatSmooth(SO* pso, float dt, glm::mat3* pmat, SMP* psmp)
 	// A zero smoothing envelope and zero angular error mean no acceleration.
 	// Letting that case fall through to accelLimit / dwWantedLen evaluates 0/0
 	// and permanently poisons xf.w with NaNs on the next integration step.
+#ifdef CANE_MULTIPLAYER
+	dw = cane::movement::limitAngularCorrection(dwWanted, accelLimit, dt);
+#else
 	if (dwWantedLen <= 0.0001f)
 		dw = glm::vec3(0.0f);
 	else if (dwWantedLen < accelLimit * dt)
 		dw = dwWanted * (1.0f / dt);
 	else
 		dw = dwWanted * (accelLimit / dwWantedLen);
+#endif
 
 	AddSoAngularAcceleration(pso, &dw);
 }

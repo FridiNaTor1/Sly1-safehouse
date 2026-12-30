@@ -4,6 +4,9 @@
 #include "sm.h"
 #include "totals.h"
 #include "content.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 namespace
 {
@@ -124,6 +127,13 @@ void ConfirmHubselSelection(HUBSEL* phubsel)
 
     const GAMEWORLD gameWorld = phubsel->gameWorldSelected;
 
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineRoomMenuVisible() && gameWorld!=GAMEWORLD_Intro &&
+        !(g_pgsCur->aws[gameWorld].fws & FWS_Visited)) {
+        cane::coop::requestOnlineRoomDestination(uint32_t(gameWorld)<<8);
+        return;
+    }
+#endif
 
 	if (gameWorld == GAMEWORLD_Intro || (g_pgsCur->aws[gameWorld].fws & FWS_Visited) != 0)
     {

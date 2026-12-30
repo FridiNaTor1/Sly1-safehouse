@@ -79,6 +79,14 @@ class EXIT : public ALO
 	std::string worldAlt;
 	short oidWarpAlt;
 	int fUseDefaultExit;
+#ifdef CANE_MULTIPLAYER
+    // Host snapshots carry eligibility for this machine's native portal HUD.
+    // These presentation scalars never change the exit's gameplay state.
+    int replicaHudExits = -1;
+    int replicaHudDestination = -1;
+    bool replicaHudTotals = false;
+    bool replicaHudReady = false;
+#endif
 };
 
 class CAMERA : public ALO

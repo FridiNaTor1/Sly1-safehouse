@@ -1,11 +1,19 @@
 #include "break.h"
 #include "playertarget.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/players.h"
+#include "network/model.h"
+#endif
 #include "chkpnt.h"
 #include "expl.h"
 #include "jt.h"
 #include "lgn.h"
 #include "Input.h"
 #include <algorithm>
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 BRK* NewBrk()
 {
@@ -373,6 +381,20 @@ void UpdateBrk(BRK* pbrk, float dt)
 
 int FAbsorbBrkWkr(BRK* pbrk, WKR* pwkr)
 {
+#ifdef CANE_MULTIPLAYER
+    ALO* initiator=nullptr;
+    if (cane::coop::onlineEngineActive()) {
+        if (cane::coop::onlineReplicaActive()) return 0;
+        if (pwkr->ploSource && FIsBasicDerivedFrom(pwkr->ploSource,CID_ALO)) {
+            initiator=static_cast<ALO*>(pwkr->ploSource);
+            const auto owner=cane::coop::playerOwner(initiator);
+            if (owner && cane::coop::playerLife(owner)!=cane::net::LifeState::Alive) return 0;
+        }
+    }
+    // Collision solving can run after the playable object's update scope.
+    // Authored damage/break callbacks still belong to the actual attacker.
+    cane::coop::PlayerContext owner(initiator);
+#endif
 	if (pbrk->fBroken)
 		return 1;
 
@@ -568,6 +590,11 @@ void BreakBrk(BRK* pbrk)
 
 	pbrk->fBroken = 1;
 
+#ifdef CANE_MULTIPLAYER
+    // BreakBrk's fBroken guard makes this one event per actual activation,
+    // independent of how many player vehicles subscribe to the object.
+    cane::coop::onlineVehicleObjectBroken(pbrk);
+#endif
 
 	SetChkmgrIchk(&g_chkmgr, pbrk->ichkBroken);
 	pbrk->pvtlo->pfnSendLoMessage(pbrk, MSGID_break_break, pbrk);
@@ -1050,6 +1077,9 @@ void UpdateZapbreak(ZAPBREAK* pzapbreak, float dt)
 	if (!FIsPlayerPo(ppoZap))
 		return;
 
+#ifdef CANE_MULTIPLAYER
+	cane::coop::PlayerContext zapContext(ppoZap);
+#endif
 	ZPR zpr;
 	InitZpr(&zpr, pzapbreak->zpk, pzapbreak);
 	ppoZap->pvtpo->pfnFTakePoDamage(ppoZap, &zpr);

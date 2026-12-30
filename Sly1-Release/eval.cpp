@@ -3,6 +3,9 @@
 #include "proc.h"
 #include "lo.h"
 #include "spaprops.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#endif
 #include <cstdio>
 #include <cstring>
 
@@ -1103,6 +1106,12 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
         }
 
         BASIC* receiver = method->m_pbasic;
+#ifdef CANE_MULTIPLAYER
+        // Delayed/cached methods keep their immutable binding. Only this
+        // invocation selects the initiating player's owned receiver.
+        if (receiver && FIsBasicDerivedFrom(receiver, CID_LO))
+            receiver = cane::coop::ownedScriptReference(static_cast<LO*>(receiver));
+#endif
         ret = method->m_pfnthunk(
             receiver,
             argumentCount,

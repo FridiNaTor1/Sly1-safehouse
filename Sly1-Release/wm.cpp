@@ -1,3 +1,6 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 #include "wm.h"
 #include "content.h"
 #include "gui_layout.h"
@@ -15,6 +18,9 @@ WORLDLEVEL WorldLevelForWmDisplay()
     // map.  Retail uses the extra map slot (10) there; gameplay uses the
     // actual current level so selecting it closes the map.
     if (g_ui.uisPlaying == UIS_Hub
+#ifdef CANE_MULTIPLAYER
+        || cane::coop::onlineRoomMenuVisible()
+#endif
         )
         return static_cast<WORLDLEVEL>(10);
 
@@ -253,6 +259,10 @@ void CatchWmDisplayState(WM* pwm)
 
     SetBlotDtVisible(&g_totals, 0.0f);
     g_totals.pvtblot->pfnSetBlotBlots(&g_totals, BLOTS_Visible);
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineEntryTotals((int(g_pgsCur->gameWorldCur) << 8) |
+        int(g_pgsCur->worldLevelCur));
+#endif
 
     ASEG* pasegWarp = pwm->awmw[g_worldlevelWmPlayed].pasegWarp;
 
@@ -905,6 +915,9 @@ void OnWmcActive(WMC* pwmc, int fActive)
             if (pwm->pasegClose != nullptr)
                 SetBlotDtDisappear(pwmc, pwm->pasegClose->tMax);
 
+#ifdef CANE_MULTIPLAYER
+            if (!cane::coop::onlineEngineActive())
+#endif
             { RemoveGrfusr(1);SetUiUis(&g_ui, (UIS)3); }
 
             if ((g_pgsCur->gameWorldCur << 8 | g_pgsCur->worldLevelCur) == 776)
@@ -927,7 +940,15 @@ void OnWmcActive(WMC* pwmc, int fActive)
     }
 
     pwmc->fRestoreLgnr = g_lgnr.blots != BLOTS_Hidden;
+#ifdef CANE_MULTIPLAYER
+    // This menu hides the local letterbox without releasing its authored
+    // lease. Keep that temporary UI change out of shared entry outcomes.
+    cane::coop::onlineEntryTotalsPersonalHide(true);
+#endif
     ForceHideBlots();
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineEntryTotalsPersonalHide(false);
+#endif
 
     WORLDLEVEL worldLevel = WorldLevelForWmDisplay();
 
@@ -957,6 +978,9 @@ void OnWmcActive(WMC* pwmc, int fActive)
     pwmc->pvtblot->pfnShowBlot(pwmc);
 
     g_joy.StartJoySelection();
+#ifdef CANE_MULTIPLAYER
+    if (!cane::coop::onlineEngineActive())
+#endif
     { AddGrfusr(1);SetUiUis(&g_ui, (UIS)7); }
 
     pwmc->fActive = true;
@@ -991,6 +1015,14 @@ void UpdateWmcActive(WMC* pwmc, JOY* pjoy)
     WORLDLEVEL worldlevel{};
 
     const bool fCanWarp = FResolveWmLevel(pwm, pwm->worldlevelGoal, &gameworld, &worldlevel);
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineRoomMenuVisible() && pjoy->IsPressed(BTN_CROSS)) {
+        pjoy->SetHandled(BTN_CROSS);
+        if (fCanWarp) cane::coop::requestOnlineRoomDestination(
+            (uint32_t(gameworld)<<8)|uint32_t(worldlevel));
+        return;
+    }
+#endif
 
     const int dx = pjoy->DxSelectionJoy(g_clock.tReal);
     const int dy = pjoy->DySelectionJoy(g_clock.tReal);

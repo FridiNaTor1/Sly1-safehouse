@@ -21,6 +21,9 @@ int CountSwBlipgObjects(const SW* psw)
 	return count;
 }
 }
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 
 // Retail leaves this debug switch disabled by default.  When enabled it adds
 // an extra identity instance in addition to the emitter-group members.
@@ -767,6 +770,16 @@ BLIPG* PblipgNew(SW* psw)
 			s_fReportedBlipgPoolLimit = true;
 		}
 	}
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive()) {
+        while (pblipg && !pblipg->presentationOnly)
+            pblipg=pblipg->dleBlipg.pblipgNext;
+        if (!pblipg) {
+            pblipg=static_cast<BLIPG*>(PloNew(CID_BLIPG,psw,nullptr,OID_Nil,-1));
+            pblipg->presentationOnly=true;
+        }
+    }
+#endif
 
 	if (pblipg != nullptr)
 	{

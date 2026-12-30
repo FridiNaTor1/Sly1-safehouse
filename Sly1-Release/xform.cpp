@@ -9,6 +9,11 @@
 #include "sw.h"
 #include <array>
 #include <cstdio>
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "jt.h"
+#endif
 
 XFM* NewXfm()
 {
@@ -343,6 +348,9 @@ void TriggerWarp(WARP* pwarp)
 	ppo->pvtalo->pfnSetAloVelocityVec(ppo, &pwarp->v);
 	ppo->pvtalo->pfnSetAloAngularVelocityVec(ppo, &g_vecZero);
 
+	#ifdef CANE_MULTIPLAYER
+    cane::coop::recordOnlineContact(pwarp,ppo,"warp");
+#endif
 	SwitchToPo(ppo);
 
 	for (int ipaseg = 0; ipaseg < pwarp->cpaseg; ++ipaseg)
@@ -672,6 +680,9 @@ void PostExitLoad(EXIT* pexit)
 
 void SetExitExits(EXIT* pexit, EXITS exits)
 {
+#ifdef CANE_MULTIPLAYER
+    if(exits==EXITS_Exiting && cane::coop::onlinePropHuntActive())return;
+#endif
 	if (exits == pexit->exits)
 		return;
 
@@ -688,9 +699,17 @@ void SetExitExits(EXIT* pexit, EXITS exits)
 	pexit->tExits = g_clock.t;
 }
 
+#ifdef CANE_MULTIPLAYER
+// An authored default exit (a clip's event, the menu) is not a player touch:
+// the level-start exit grace never holds it.
+static bool s_fDefaultExitTrigger = false;
+#endif
 
 void TriggerDefaultExit(int fInhibitAsegs, WIPEK wipek)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlinePropHuntActive())return;
+#endif
 	if (g_pgsCur == nullptr)
 		return;
 
@@ -705,7 +724,13 @@ void TriggerDefaultExit(int fInhibitAsegs, WIPEK wipek)
 				if (fInhibitAsegs != 0)
 					pexit->cpaseg = 0;
 
+#ifdef CANE_MULTIPLAYER
+				s_fDefaultExitTrigger = true;
 				TriggerExit(pexit);
+				s_fDefaultExitTrigger = false;
+#else
+				TriggerExit(pexit);
+#endif
 				return;
 			}
 
@@ -755,6 +780,13 @@ void TriggerDefaultExit(int fInhibitAsegs, WIPEK wipek)
 
 void TriggerExit(EXIT* pexit)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlinePropHuntActive())return;
+    // A teammate that never landed since it (re)appeared (a mid-air spawn,
+    // a stale pose) cannot send the party out through an exit or its script.
+    if(!cane::coop::onlineExitEligible(nullptr))return;
+    if(!s_fDefaultExitTrigger && cane::coop::onlineExitGrace(pexit))return;
+#endif
 	bool fWipingAseg = false;
 	PO* ppo = PpoCur();
 
@@ -783,6 +815,10 @@ void TriggerExit(EXIT* pexit)
 			RevokeCmPolicy(g_pcm, 2, CPP_Base, &g_pcm->cplook, nullptr, nullptr);
 
 		SetExitExits(pexit, EXITS_Exiting);
+#ifdef CANE_MULTIPLAYER
+        cane::coop::recordOnlineExit(pexit);
+        if (pexit->plevel) cane::coop::competitionNativeExit(pexit->plevel->levelName);
+#endif
 
 		for (int i = 0; i < pexit->cpaseg; ++i)
 		{
@@ -810,8 +846,14 @@ void TriggerExit(EXIT* pexit)
 
 void WipeExit(EXIT* pexit)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlinePropHuntActive())return;
+#endif
 	if (pexit == nullptr || pexit->plevel == nullptr)
 		return;
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext owner(cane::coop::playerAvatar(cane::coop::onlineExitPlayer(pexit)));
+#endif
 
 	bool fUseAlternate = false;
 
@@ -863,12 +905,20 @@ bool FExitTotalsNear(EXIT* exit, PO* viewer, bool totalsEnabled, float* distance
 
 void UpdateExit(EXIT* pexit, float dt)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlinePropHuntActive())return;
+#endif
 	UpdateAlo(pexit, dt);
 
 	if (pexit->exits == EXITS_Exiting)
 	{
 		if (pexit->tWipe > 0.0f && g_clock.t > pexit->tWipe)
 		{
+#ifdef CANE_MULTIPLAYER
+            // A wipe due inside the level-start grace waits for it to pass.
+            if (cane::coop::onlineExitGrace(pexit))
+                return;
+#endif
 			WipeExit(pexit);
 			pexit->tWipe = 0.0f;
 		}
@@ -877,6 +927,9 @@ void UpdateExit(EXIT* pexit, float dt)
 	}
 
 	if (pexit->exits == EXITS_Totals && !g_wmc.fActive
+#ifdef CANE_MULTIPLAYER
+        && !cane::coop::onlinePersonalExitHud()
+#endif
         )
 	{
 		const bool fCanShowTotals =
@@ -920,8 +973,20 @@ void UpdateExit(EXIT* pexit, float dt)
         if ((inside && eligible && !fTriggerInside) || (inside && !fInsideExit) || (!fInsideExit && nearExit && !fNearExit)) ppo=player;
         fInsideExit |= inside; fNearExit |= nearExit; fTriggerInside |= inside && eligible;
     };
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) {
+        ppo=nullptr;
+        // Inside the level-start grace an avatar in the volume only blocks it.
+        const bool grace=cane::coop::onlineExitGrace(pexit,false);
+        for (auto* player : cane::coop::livingAvatars(pexit->psw)) examine(player,!grace && cane::coop::onlineExitEligible(player));
+        if (grace && fInsideExit && (pexit->exits == EXITS_Enabled || pexit->exits == EXITS_Totals)) cane::coop::onlineExitGrace(pexit,true);
+    } else
+#endif
         examine(ppo,true);
     if (!ppo) return;
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext initiator(ppo);
+#endif
 
 	switch (pexit->exits)
 	{

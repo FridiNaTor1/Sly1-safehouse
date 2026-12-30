@@ -5,6 +5,17 @@
 #include "eval.h"
 #include "clock.h"
 #include "clone.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#include "network/players.h"
+#include "network/engine.h"
+#include "emitter.h"
+#include "expls.h"
+#include "wm.h"
+#include "asega.h"
+#include "po.h"
+#include "network/competition_engine.h"
+#endif
 #include <algorithm>
 
 LO* NewLo()
@@ -161,7 +172,43 @@ LO* PloCloneLo(LO* plo, SW* psw, ALO* paloParent)
 
 void SendLoMessage(LO* plo, MSGID msgid, void* pv)
 {
+#ifdef CANE_MULTIPLAYER
+    if (plo && (plo->presentationOnly || (cane::coop::onlineReplicaActive() &&
+        (!FIsBasicDerivedFrom(plo,CID_ALO) || !cane::coop::onlineOwnedMovementActor(static_cast<ALO*>(plo)))))) {
+        // A personal native map needs its own appear/disappear completion.
+        // Do not dispatch arbitrary subscribers, scripts or warp outcomes.
+        if (plo->pvtlo->cid==CID_WM && msgid==MSGID_asega_limit && pv) {
+            auto* map=static_cast<WM*>(plo);
+            if (pv==map->pasegaOpenClose && map->pasegaOpenClose->paloRoot==map &&
+                (map->wms==WMS_Appearing || map->wms==WMS_Disappearing))
+                HandleWmMessage(map,msgid,pv);
+            return;
+        }
+        // Presentation groups return to local pools independently of host
+        // simulation. Their native subscribers must release the old handle
+        // before another effect reuses that group. Dispatch only these two
+        // cleanup handlers; no authored scripts or gameplay messages run.
+        if (msgid==MSGID_removed && pv==plo &&
+            (plo->pvtlo->cid==CID_RIPG || plo->pvtlo->cid==CID_BLIPG)) {
+            for (auto pending=plo->pmqFirst;pending;) {
+                auto next=pending->pmqNext;
+                if (pending->pfnmq==reinterpret_cast<PFNMQ>(HandleEmitterMessage)) {
+                    auto* emitter=static_cast<EMITTER*>(pending->pvContext);
+                    if (emitter && FIsBasicDerivedFrom(emitter,CID_EMITTER))
+                        HandleEmitterMessage(emitter,MSGID_removed,plo);
+                } else if (pending->pfnmq==reinterpret_cast<PFNMQ>(HandleExplsMessage)) {
+                    auto* style=static_cast<EXPLS*>(pending->pvContext);
+                    if (style && FIsBasicDerivedFrom(style,CID_EXPLS))
+                        HandleExplsMessage(style,MSGID_removed,plo);
+                }
+                pending=std::move(next);
+            }
+        }
+        return;
+    }
+#else
     if (plo && plo->presentationOnly) return;
+#endif
 	if (plo->pvtlo->pfnHandleLoMessage != nullptr)
 		plo->pvtlo->pfnHandleLoMessage(plo, msgid, pv);
 
@@ -175,6 +222,9 @@ void SendLoMessage(LO* plo, MSGID msgid, void* pv)
 		PFNMQ pfnmq = pmq->pfnmq;
 		void* pvContext = pmq->pvContext;
 		if (pfnmq != nullptr
+#ifdef CANE_MULTIPLAYER
+            && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMessageTarget(pvContext))
+#endif
             )
 			pfnmq(static_cast<LO*>(pvContext), msgid, pv);
 
@@ -342,6 +392,9 @@ void GetLoOidProxy(LO* plo, OID* poid)
 void HandleLoSpliceEvent(LO* plo, SYMID symidEvent, int cargs, void** ppvargs)
 {
     if (plo && plo->presentationOnly) return;
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineReplicaActive()) return;
+#endif
     if (plo == nullptr || plo->pframe == nullptr)
         return;
 
@@ -430,6 +483,9 @@ int FFilterSpliceEvent(ALO* plo, SYMEVID symevid, int cargs, void** ppvargs)
 		std::shared_ptr <MQ> mq = *link;
 
 		if (mq->pfnmq == reinterpret_cast<PFNMQ>(PostSpliceEventCallback) && mq->pvContext == plo
+#ifdef CANE_MULTIPLAYER
+            && mq->initiator==cane::coop::scopedPlayerId()
+#endif
         )
 		{
 			if (mq->msgid == symevid)
@@ -481,6 +537,11 @@ void PostSpliceEventCallback(LO* plo, SYMID symidEvent, void* pvarg)
 	if (pproc->m_pframe == nullptr || pproc->m_ppairFormals == nullptr || pproc->m_ppairCodeExpr == nullptr)
 		return;
 
+#ifdef CANE_MULTIPLAYER
+    // Execute one authored update, including its native pool/cooldown logic.
+    // With no eligible replacement, keep its original callback and timing.
+    cane::coop::PlayerContext proximityScope(cane::coop::onlineProximityPlayer(plo,symidEvent,pproc));
+#endif
 
 	auto pframeCall = PframeNew();
 
@@ -505,6 +566,9 @@ void PostSpliceEventCallback(LO* plo, SYMID symidEvent, void* pvarg)
 	}
 
 	RefEvalLambdaBody(pproc->m_ppairCodeExpr, pframeCall.get());
+#ifdef CANE_MULTIPLAYER
+    cane::coop::onlineEntranceScript(plo,symidEvent,pvarg);
+#endif
 }
 
 void EnsureLoSidebagBool(LO* plo, OPTID optid, int f)

@@ -1,3 +1,8 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/authority.h"
+#include "water.h"
+#endif
 #include "update.h"
 #include "so.h"
 #include "bbmark.h"
@@ -37,6 +42,9 @@ void UpdateSw(SW* psw, float dt)
                 dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(pso) + dli.m_ibDle);
 
                 if (pso->pvtso->pfnUpdateSoPivots
+#ifdef CANE_MULTIPLAYER
+                    && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(pso))
+#endif
                     )
                     pso->pvtso->pfnUpdateSoPivots(pso, g_clock.dt);
 
@@ -64,6 +72,9 @@ void UpdateSw(SW* psw, float dt)
             dliBusy.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(palo) + dliBusy.m_ibDle);
 
             if (palo->cframeStatic < 2
+#ifdef CANE_MULTIPLAYER
+                && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(palo))
+#endif
                 )
             {
                 if (FIsAloStatic(palo))
@@ -92,6 +103,9 @@ void UpdateSw(SW* psw, float dt)
         {
             dliRoot.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(psoRoot) + dliRoot.m_ibDle);
 
+#ifdef CANE_MULTIPLAYER
+            if (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(psoRoot))
+#endif
             psoRoot->pvtso->pfnUpdateSoImpacts(psoRoot);
             psoRoot = static_cast<SO*>(*dliRoot.m_ppv);
         }
@@ -110,6 +124,9 @@ void UpdateSw(SW* psw, float dt)
             dliBusy.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(pso) + dliBusy.m_ibDle);
 
             if (pso->fGenSpliceTouchEvents
+#ifdef CANE_MULTIPLAYER
+                && !cane::coop::onlineOwnedSimulationTick()
+#endif
                 )
                 GenerateSoSpliceTouchingEvents(pso);
 
@@ -118,6 +135,9 @@ void UpdateSw(SW* psw, float dt)
 
         s_pdliFirst = dliBusy.m_pdliNext;
 
+#ifdef CANE_MULTIPLAYER
+        if (!cane::coop::onlineOwnedSimulationTick())
+#endif
         ProcessSwSpliceScheduledCallbacks(psw, g_clock.dt);
         ProcessSwCallbacks(psw);
         UpdateShaders(g_clock.dt);
@@ -165,6 +185,9 @@ void UpdateSw(SW* psw, float dt)
 
 void UpdateSwRealClock(SW* psw, float dt)
 {
+#ifdef CANE_MULTIPLAYER
+    if(cane::coop::onlineOwnedSimulationTick())return;
+#endif
     if (!psw || dt == 0.0f)
         return;
 
@@ -182,6 +205,9 @@ void UpdateSwRealClock(SW* psw, float dt)
     {
         dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(palo) + dli.m_ibDle);
 
+#ifdef CANE_MULTIPLAYER
+        if (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(palo))
+#endif
         UpdateAloHierarchy(palo, dt);
 
         palo = static_cast<ALO*>(*dli.m_ppv);
@@ -198,6 +224,9 @@ void UpdateSwRealClock(SW* psw, float dt)
         dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(pasega) + dli.m_ibDle);
 
         if ((!pasega->paloRoot || !pasega->paloRoot->presentationOnly)
+#ifdef CANE_MULTIPLAYER
+            && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(pasega->paloRoot))
+#endif
             ) UpdateAsega(pasega, dt);
 
         pasega = static_cast<ASEGA*>(*dli.m_ppv);
@@ -244,6 +273,9 @@ void UpdateSwObjects(SW* psw, float dt)
     if (!psw)
         return;
 
+#ifdef CANE_MULTIPLAYER
+    if (!cane::coop::updatePlayers(psw, dt))
+#endif
     {
     PO* ppo = PpoCur();
 
@@ -278,11 +310,24 @@ void UpdateSwObjects(SW* psw, float dt)
     {
         dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(palo) + dli.m_ibDle);
 
+#ifdef CANE_MULTIPLAYER
+        if (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(palo))
+#endif
         UpdateAloHierarchy(palo, dt);
         palo = static_cast<ALO*>(*dli.m_ppv);
     }
 
     // Update active animations.
+#ifdef CANE_MULTIPLAYER
+    if(const auto owner=cane::coop::onlineOwnedSimulationTick()) {
+        auto* actor=cane::coop::playerAvatar(owner);
+        if(actor && actor->paloParent && !cane::coop::onlineOwnedMovementActor(actor->paloParent))
+            UpdateAloHierarchy(actor,dt);
+        // The host alone updates WATER; the owned vehicle's own buoyancy and
+        // water state are part of its step.
+        UpdateSwOwnedWater(psw,actor);
+    }
+#endif
     dli.m_pdl = &psw->dlAsega;
     dli.m_ibDle = psw->dlAsega.ibDle;
 
@@ -293,6 +338,9 @@ void UpdateSwObjects(SW* psw, float dt)
         dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(pasega) + dli.m_ibDle);
 
         if ((!pasega->paloRoot || !pasega->paloRoot->presentationOnly)
+#ifdef CANE_MULTIPLAYER
+            && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(pasega->paloRoot))
+#endif
             ) UpdateAsega(pasega, dt);
         pasega = static_cast<ASEGA*>(*dli.m_ppv);
     }

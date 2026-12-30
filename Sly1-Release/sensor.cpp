@@ -12,6 +12,11 @@
 #include <cstdio>
 #include <unordered_map>
 #include <unordered_set>
+#ifdef CANE_MULTIPLAYER
+#include "network/players.h"
+#include "network/engine.h"
+#include "network/model.h"
+#endif
 
 SENSOR* NewSensor()
 {
@@ -230,6 +235,17 @@ void PauseSensor(SENSOR* psensor)
 
 	if (pasega != nullptr) 
 	{
+#ifdef CANE_MULTIPLAYER
+        // Damage callers pause inside the victim's scope. Later victims join
+        // the hold; re-pausing would capture the stopped speed (0) as restore.
+        uint32_t idVictim = cane::coop::playerOwner(g_pjt);
+        if (cane::coop::onlineHost() && psensor->pasegaPause != nullptr) {
+            if (std::find(psensor->apauseOwner.begin(), psensor->apauseOwner.end(), idVictim) == psensor->apauseOwner.end())
+                psensor->apauseOwner.push_back(idVictim);
+            return;
+        }
+        psensor->apauseOwner.assign(1, idVictim);
+#endif
 		psensor->svtRestore = pasega->svtLocal;
 		SetAsegaSpeed(pasega, 0.0f);
 		psensor->pasegaPause = pasega;
@@ -241,10 +257,27 @@ void UpdateSensor(SENSOR* psensor, float dt)
 	UpdateSo(psensor, dt);
 
 	bool fResume = g_pjt != nullptr && g_pjt->jts != JTS_Zap;
+#ifdef CANE_MULTIPLAYER
+    // Resume once every player this sensor zapped recovers, not the host.
+    // Unscoped pauses (id 0) keep the original g_pjt rule.
+    if (cane::coop::onlineHost() && !psensor->apauseOwner.empty()) {
+        fResume = true;
+        for (uint32_t id : psensor->apauseOwner) {
+            JT* pjtPause = id ? cane::coop::playerActor(id) : g_pjt;
+            bool fHeld = id ? pjtPause != nullptr && pjtPause->jts == JTS_Zap &&
+                cane::coop::playerLife(id) == cane::net::LifeState::Alive :
+                pjtPause == nullptr || pjtPause->jts == JTS_Zap;
+            if (fHeld) { fResume = false; break; }
+        }
+    }
+#endif
 	if (psensor->pasegaPause != nullptr && fResume) {
 		psensor->pasegaPause->svtLocal = psensor->svtRestore;
 		psensor->svtRestore = 0.0f;
 		psensor->pasegaPause = nullptr;
+#ifdef CANE_MULTIPLAYER
+		psensor->apauseOwner.clear();
+#endif
 	}
 }
 
@@ -803,6 +836,9 @@ int FFilterLasen(void* pv, void* pvJt)
 	}
 
 	bool playable = pjt == g_pjt;
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) playable = cane::coop::playerOwner(pjt) != 0;
+#endif
 	if (playable && pjt->jts == JTS_Hide && pjt->jthk == JTHK_Nonchalant) {
 		if ((GetAvailableVaultFlags() & 0x12000) != 0)
 			return 0;
@@ -848,6 +884,9 @@ void SenseLasen(LASEN* plasen, SENSORS* psensors)
 			SO* psoOther = nullptr;
 			bool fTestWorld = plasen->fJtOnlyTriggerObject == 0;
             bool onlineSensor=false;
+#ifdef CANE_MULTIPLAYER
+            onlineSensor=cane::coop::onlineEngineActive();
+#endif
 
 			if (plasen->fJtOnlyTriggerObject != 0 && (onlineSensor || SphereInFrustum(g_pcm->frustum, posCenter, sRadius)))
 			{
@@ -860,6 +899,14 @@ void SenseLasen(LASEN* plasen, SENSORS* psensors)
 					if (!fIgnoreJtOnly)
 					{
 						std::vector<SO*> apsoJt = { static_cast<SO*>(g_pjt) };
+#ifdef CANE_MULTIPLAYER
+                        if (cane::coop::onlineEngineActive()) {
+                            apsoJt.clear();
+                            for (auto* sly:cane::coop::livingPlayers(plasen->psw))
+                                if (!(sly->jts==JTS_Hide && sly->jthk==JTHK_Nonchalant && (GetAvailableVaultFlags() & 0x12000)))
+                                    apsoJt.push_back(sly);
+                        }
+#endif
 
 						psoOther = PsoHitTestLineObjects(0, &pos1, &pos2, apsoJt, &lsg);
 						fTestWorld = false;
@@ -902,8 +949,14 @@ void SenseLasen(LASEN* plasen, SENSORS* psensors)
 						}
 
 						bool hitPlayer=psoOther==(SO*)g_pjt;
+#ifdef CANE_MULTIPLAYER
+                        hitPlayer=hitPlayer || cane::coop::playerOwner(psoOther)!=0;
+#endif
                         if (*psensors == SENSORS_DamageTriggered && hitPlayer)
 						{
+							#ifdef CANE_MULTIPLAYER
+                            cane::coop::PlayerContext hitContext(psoOther);
+#endif
 							ZPR zpr;
 
 							InitZpr(&zpr, ZPK_Fire, (LO*)plasen);
@@ -1168,6 +1221,15 @@ void UpdateCamsen(CAMSEN* pcamsen, float dt)
 	// (local co-op: the sensor watches the nearest player: safehouse/coop.h)
 	ShCoopScope coopScope(IplayerShCoopNear(pcamsen, pcamsen->xf.posWorld.x, pcamsen->xf.posWorld.y, pcamsen->xf.posWorld.z));
 #endif
+#ifdef CANE_MULTIPLAYER
+    auto* target=cane::coop::playerActor(pcamsen->multiplayerTarget);
+    const bool validTarget=target && cane::coop::playerLife(pcamsen->multiplayerTarget)==cane::net::LifeState::Alive;
+    cane::coop::PlayerContext targetContext(validTarget ? target : nullptr);
+    if (cane::coop::onlineEngineActive() && pcamsen->sensors==SENSORS_DamageTriggered && !validTarget) {
+        pcamsen->pvtcamsen->pfnSetCamsenSensors(pcamsen,SENSORS_DamageEnabled);
+        pcamsen->multiplayerTarget=0;
+    }
+#endif
 	UpdateSensor((SENSOR*)pcamsen, dt);
 
 	SENSORS sensors = pcamsen->sensors;
@@ -1272,11 +1334,17 @@ void UpdateCamsen(CAMSEN* pcamsen, float dt)
 		break;
 	}
 
+	#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext triggerContext(cane::coop::playerActor(pcamsen->multiplayerTarget));
+#endif
 	pcamsen->pvtcamsen->pfnSetCamsenSensors(pcamsen, sensors);
 }
 
 void RenderCamsenSelf(CAMSEN* pcamsen, CM* pcm, RO* pro)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext targetContext(cane::coop::playerActor(pcamsen->multiplayerTarget));
+#endif
 	if (pcamsen->sensors == SENSORS_Disabled)
 		return;
 
@@ -1342,6 +1410,10 @@ void RenderCamsenSelf(CAMSEN* pcamsen, CM* pcm, RO* pro)
 		if (pcamsen->csdts == CSDTS_Zap)
 		{
 			JT* pjtZap = g_pjt;
+#ifdef CANE_MULTIPLAYER
+            if (cane::coop::onlineHost())
+                if (JT* target = cane::coop::playerActor(pcamsen->multiplayerTarget)) pjtZap = target;
+#endif
 			if (pjtZap && pcamsen->paloRenderZap)
 			{
 				float t = 1.0f;
@@ -1512,6 +1584,23 @@ static void SenseCamsenPlayer(CAMSEN* pcamsen, SENSORS* psensors)
 
 void SenseCamsen(CAMSEN* pcamsen, SENSORS* psensors)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::onlineEngineActive()) {
+        for (auto* sly:cane::coop::livingPlayers(pcamsen->psw)) {
+            // Retail spotlights use the active Sly even when no explicit
+            // positive trigger list is authored. Preserve that default for
+            // every player, as well as explicit inclusions and exclusions.
+            if (FIgnoreSensorObject(pcamsen,sly) ||
+                ((pcamsen->fTriggerAll || pcamsen->coidTrigger || pcamsen->ccidTrigger) &&
+                 !FCheckSensorObject(pcamsen,sly))) continue;
+            cane::coop::PlayerContext playerContext(sly);
+            const auto before=*psensors;
+            SenseCamsenPlayer(pcamsen,psensors);
+            if (*psensors!=before) {pcamsen->multiplayerTarget=cane::coop::playerOwner(sly);return;}
+        }
+        return;
+    }
+#endif
     SenseCamsenPlayer(pcamsen,psensors);
 }
 
@@ -1520,6 +1609,9 @@ void EnableCamsen(CAMSEN* pcamsen, SENSM sensm)
 	pcamsen->sensm = sensm;
 
 	SENSORS sensors = sensm == SENSM_SenseOnly ? SENSORS_SenseEnabled : SENSORS_DamageEnabled;
+	#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext triggerContext(cane::coop::playerActor(pcamsen->multiplayerTarget));
+#endif
 	pcamsen->pvtcamsen->pfnSetCamsenSensors(pcamsen, sensors);
 }
 
@@ -1527,6 +1619,9 @@ void DisableCamsen(CAMSEN* pcamsen)
 {
 	if (pcamsen->sensors != SENSORS_Disabled) {
 		SENSORS sensors = pcamsen->sensm == SENSM_SenseOnly ? SENSORS_SenseDisabling : SENSORS_DamageDisabling;
+		#ifdef CANE_MULTIPLAYER
+    cane::coop::PlayerContext triggerContext(cane::coop::playerActor(pcamsen->multiplayerTarget));
+#endif
 		pcamsen->pvtcamsen->pfnSetCamsenSensors(pcamsen, sensors);
 	}
 
@@ -1955,6 +2050,10 @@ void SensePrsen(PRSEN* pprsen, SENSORS* psensors)
 			}
 
 			if (FIsPlayerJt(other)) {
+#ifdef CANE_MULTIPLAYER
+                // Pressure/electric pads hurt whichever player stands on them.
+                cane::coop::PlayerContext hitContext(other);
+#endif
 				ZPR zpr;
 
 				InitZpr(&zpr, ZPK_Electric, (LO*)pprsen);

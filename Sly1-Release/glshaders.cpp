@@ -92,7 +92,17 @@ namespace
 	std::string GetEmbeddedShaderSource(const char* filename)
 	{
 		#ifdef CANE_PORTABLE_SHADERS
+		#ifdef CANE_MULTIPLAYER
+		// (the shaders' multiplayer parts: the define goes behind the #version line)
+		std::string multiplayerSource = CaneEmbeddedShader(filename);
+		const size_t version = multiplayerSource.find("#version");
+		const size_t lineEnd = version == std::string::npos ? std::string::npos : multiplayerSource.find('\n', version);
+		if (lineEnd != std::string::npos)
+			multiplayerSource.insert(lineEnd + 1, "#define CANE_MULTIPLAYER 1\n");
+		return multiplayerSource;
+		#else
 		return CaneEmbeddedShader(filename);
+		#endif
 		#else
 		const int resourceId = ShaderResourceId(filename);
 		if (resourceId == 0)

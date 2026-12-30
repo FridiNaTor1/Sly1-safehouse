@@ -8,6 +8,10 @@
 #include "rip.h"
 #include <algorithm>
 #include <cstdio>
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#include "network/authority.h"
+#endif
 static void EnsureEmitterGroup(EMITTER* pemitter);
 
 EMITTER* NewEmitter()
@@ -1927,6 +1931,10 @@ static void UpdateEmitterInternal(EMITTER* pemitter, float dt, bool presentation
 
 		emitg.ploSubscribe = pemitter;
 		EmitParticles(particleCountToEmit, pemitter->pemitb.get(), &emitg);
+#ifdef CANE_MULTIPLAYER
+        if (emitMode==EMITRK_Burst || emitMode==EMITRK_BurstOld)
+            cane::coop::recordOnlineEmitterBurst(pemitter,particleCountToEmit);
+#endif
 		pemitter->pemitb->emito.paloReference = oldReference;
 	}
 

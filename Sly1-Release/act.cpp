@@ -6,6 +6,9 @@
 #include "asega.h"
 #include <cfloat>
 #include <cstdio>
+#ifdef CANE_MULTIPLAYER
+#include "network/authority.h"
+#endif
 
 std::shared_ptr <ACT> PactNew(SW* psw, ALO* palo, VTACT* pvtact)
 {
@@ -629,7 +632,15 @@ void PredictAloPosition(ALO* palo, float dtOffset, glm::vec3* ppos, glm::vec3* p
         return;
     }
 
+#ifdef CANE_MULTIPLAYER
+    // A replica's actions are not advanced here: their goals are the clip
+    // where this machine last ran it, not where the host presents the actor.
+    // Its received transform and velocity are the prediction's only basis
+    // (a moving crane's hooks, a swinging rope, a platform's rails).
+    if (palo->pactPos == nullptr || cane::coop::onlineReplicaPose(palo))
+#else
     if (palo->pactPos == nullptr)
+#endif
     {
         *pv = palo->xf.v;
         *ppos = palo->xf.pos + palo->xf.v * dtOffset;
@@ -649,7 +660,11 @@ void PredictAloRotation(ALO* palo, float dtOffset, glm::mat3* pmat, glm::vec3* p
         return;
     }
 
+#ifdef CANE_MULTIPLAYER
+    if (palo->pactRot == nullptr || cane::coop::onlineReplicaPose(palo))
+#else
     if (palo->pactRot == nullptr)
+#endif
     {
         *pw = palo->xf.w;
 
