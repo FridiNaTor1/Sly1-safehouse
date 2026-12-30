@@ -11,14 +11,17 @@
 #include "../font.h"
 #include "../fmv.h"
 #include "../game.h"
+#include "../Input.h"
 #include "../gl.h"
 #include "../prompt.h"
+#include "../sound.h"
 #include "../sw.h"
 #include "../transition.h"
 #include "../ui.h"
 #include "../wipe.h"
 #include "debugmenu.h"
 #include "hudbox.h"
+#include "mouseinput.h"
 #include "settings.h"
 #include "skipcut.h"
 
@@ -116,6 +119,31 @@ bool FMayShow()
 		!FShDebugHasInput();
 }
 
+// The picture's texture, made anew when its serial changed
+void ShowPicture(GLuint& tex, unsigned& serialTex, const uint8_t* rgba, int width, int height, unsigned serial)
+{
+	if (tex != 0 && serialTex == serial)
+		return;
+	if (tex != 0) glDeleteTextures(1, &tex);
+	glGenTextures(1, &tex);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	serialTex = serial;
+}
+
+// The on-screen pad is the one in use: its joystick is the last id (touch.cpp). SLY2N_TOUCHPANEL=1: as if, for pictures.
+bool FTouchPad()
+{
+	static const bool s_fTest = std::getenv("SLY2N_TOUCHPANEL") != nullptr;
+	return s_fTest || g_joy.joystickId == GLFW_JOYSTICK_LAST;
+}
+
 void DrawMessage(float dt)
 {
 	const trophies::Line* pline = trophies::Message(dt, static_cast<int>(g_gl.height), static_cast<int>(HudBoxWidth() * 0.5f), FMayShow());
@@ -128,23 +156,13 @@ void DrawMessage(float dt)
 		}
 		return;
 	}
-	if (s_tex == 0 || s_serial != pline->serial)
-	{
-		if (s_tex != 0) glDeleteTextures(1, &s_tex);
-		glGenTextures(1, &s_tex);
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, s_tex);
-		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, pline->width, pline->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pline->rgba);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		s_serial = pline->serial;
-	}
+	ShowPicture(s_tex, s_serial, pline->rgba, pline->width, pline->height, pline->serial);
 	// At the right of the HUD's box, under the row of the counters
 	const float w = static_cast<float>(pline->width), h = static_cast<float>(pline->height);
-	const float x = std::floor(HudRight() - w - 0.02f * g_gl.height + pline->slide * w), y = std::floor(0.2f * g_gl.height);
+	float xRight = HudRight() - 0.02f * g_gl.height;
+	if (FTouchPad())   // (left of the on-screen R1 and R2)
+		xRight = std::min(xRight, g_gl.width - 0.32f * g_gl.height);
+	const float x = std::floor(xRight - w + pline->slide * w), y = std::floor(0.2f * g_gl.height);
 	glBlotShader.Use();
 	g_pfont->SetupDraw();
 	BindBlotTexture(s_tex);
@@ -178,6 +196,91 @@ void ShTrophiesStart()
 }
 
 void ShTrophiesStop() { trophies::Stop(); }
+
+// ---- the page
+namespace
+{
+GLuint s_texPage = 0;
+unsigned s_serialPage = 0;
+
+void PageSound() { StartSound(static_cast<SFXID>(121), nullptr, nullptr, nullptr, 3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr); }
+JOY_BUTTON BtnBack() { return FJapaneseContent() ? BTN_CROSS : BTN_TRIANGLE; }
+}
+
+const char* PchzShTrophies()
+{
+	static std::string s_label;
+	s_label = trophies::page::Label();
+	return s_label.c_str();
+}
+
+bool FShTrophyPageOpen() { return trophies::page::IsOpen(); }
+void ShOpenTrophyPage() { trophies::page::Open(); }
+
+void ShUpdateTrophyPage(JOY* pjoy)
+{
+	trophies::page::Input in;
+	in.close = pjoy->IsPressed(BtnBack()) || pjoy->IsPressed(BTN_CIRCLE) || pjoy->IsPressed(BTN_START) || FMouseRightPressed();
+	const int dy = pjoy->DySelectionJoy(g_clock.tReal);
+	in.move = pjoy->IsPressed(BTN_L1) ? -6 : pjoy->IsPressed(BTN_R1) ? 6 : dy > 0 ? 1 : dy < 0 ? -1 : 0;
+	in.pointer = MouseMenuCursor(&in.x, &in.y);
+	in.moved = FMouseMenuMoved();
+	in.clicked = FMouseLeftPressed();
+	in.held = FMouseBindingHeld(MouseBindingFromButton(0));
+	in.wheel = MouseWheelNotches();
+	const trophies::page::Did did = trophies::page::Update(std::min(g_clock.dtReal, 0.1f), in);
+	for (int b = 0; b < BTN_MAX; ++b)   // (nothing else reaches the menu under the page)
+		pjoy->SetHandled(static_cast<JOY_BUTTON>(b));
+	if (did == trophies::page::Did::Closed)
+		ConsumeMouseMenuClicks();
+	if (did != trophies::page::Did::Nothing)
+		PageSound();
+}
+
+void ShDrawTrophyPage()
+{
+	const trophies::page::Drawing* pdrawing = nullptr;
+	if (trophies::page::IsOpen() && g_pfont != nullptr)
+		pdrawing = trophies::page::Draw(static_cast<int>(g_gl.width), static_cast<int>(g_gl.height), FTouchPad());
+	if (pdrawing == nullptr)
+	{
+		if (s_texPage != 0) glDeleteTextures(1, &s_texPage);
+		s_texPage = 0;
+		return;
+	}
+	ShowPicture(s_texPage, s_serialPage, pdrawing->rgba, pdrawing->width, pdrawing->height, pdrawing->serial);
+	glBlotShader.Use();
+	g_pfont->SetupDraw();
+	BindBlotTexture(s_texPage);
+	const trophies::page::Quad* psign = nullptr;
+	for (const trophies::page::Quad& q : pdrawing->quads)
+	{
+		if (q.sign)
+		{
+			psign = &q;
+			continue;
+		}
+		RenderGlyphQuad(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0, q.u0, q.v1, q.u1, q.v0,
+			glm::vec4(q.c[0] / 255.0f, q.c[1] / 255.0f, q.c[2] / 255.0f, q.c[3] / 255.0f));
+	}
+	if (psign == nullptr)
+		return;
+	// (the back button as the menus show it, for the device in use)
+	CFontBrx* pfont = g_pfont;
+	const float k = 1.1f * (psign->y1 - psign->y0) / std::max(1.0f, static_cast<float>(pfont->m_dyUnscaled));
+	pfont->PushScaling(k, k);
+	CRichText text(FJapaneseContent() ? "&2X&." : "&2T&.", pfont);
+	glm::vec4 rgba(1.0f);
+	CTextBox box;
+	box.SetPos(psign->x0, psign->y0);
+	box.SetSize(4.0f * (psign->x1 - psign->x0), 2.0f * (psign->y1 - psign->y0));
+	box.SetTextColor(&rgba);
+	box.SetHorizontalJust(JH_Left);
+	box.SetVerticalJust(JV_Top);
+	pfont->SetupDraw();
+	text.Draw(&box, nullptr);
+	pfont->PopScaling();
+}
 
 void ShTrophyCoin() { s_ccoinMost = std::max(s_ccoinMost, g_pgsCur->ccoin); }
 

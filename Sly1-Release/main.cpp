@@ -344,6 +344,9 @@ void RunGameFrame()
     }
 #if defined(CANE_SAFEHOUSE)
     DrawPcInputOverlays();   // (prompt_glyphs.h: the Controls page, the icon test strip)
+#if defined(CANE_TROPHIES)
+    ShDrawTrophyPage();
+#endif
 #endif
 
     if (g_fMsaa)

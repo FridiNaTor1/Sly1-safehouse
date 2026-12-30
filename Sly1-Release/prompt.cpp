@@ -21,6 +21,7 @@
 #include "safehouse/launcher.h"
 #include "safehouse/mouseinput.h"
 #include "safehouse/remappage.h"
+#include "safehouse/trophies.h"
 #include "safehouse/settings.h"
 #include <cstdlib>
 #endif
@@ -999,6 +1000,10 @@ void SetPromptPrk(PROMPT* pprompt)
                 include = g_ui.uisPlaying == UIS_Attract;
             else if (response == RESPK_SaveGame)
                 include = g_ui.uisPlaying != UIS_Attract;
+#if defined(CANE_TROPHIES)
+            else if (response == RESPK_ShTrophies)
+                include = g_ui.uisPlaying == UIS_Attract;
+#endif
 
             if (include &&prd.crespk < static_cast<int>(std::size(s_arespkOptionsMenu)))
                 prd.arespk[prd.crespk++] = response;
@@ -1443,6 +1448,13 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
         ExecuteShCloud(pprompt, response);
         return;
     }
+#if defined(CANE_TROPHIES)
+    if (response == RESPK_ShTrophies)
+    {
+        ShOpenTrophyPage();
+        return;
+    }
+#endif
     if (FSlotPrompt(pprompt->prk) && response == RESPK_ShCrossSaves)
     {
         ShCloudOpen(pprompt);
@@ -2356,6 +2368,10 @@ void HidePrompt(PROMPT* pprompt)
 
 const char* AchzFromRespk(RESPK respk)
 {
+#if defined(CANE_TROPHIES)
+	if (respk == RESPK_ShTrophies)
+		return PchzShTrophies();
+#endif
 #if defined(CANE_SAFEHOUSE)
 	if (const char* pchz = PchzShRespk(respk))
 		return pchz;
@@ -2626,6 +2642,14 @@ void UpdatePromptActive(PROMPT* pprompt, JOY* pjoy)
 		UpdateRemapPage(pjoy);
 		return;
 	}
+#if defined(CANE_TROPHIES)
+	// (the Trophies page as well: safehouse/trophies.h)
+	if (FShTrophyPageOpen())
+	{
+		ShUpdateTrophyPage(pjoy);
+		return;
+	}
+#endif
 	// (ShadowNet's Cross-Saves: the request's answer)
 	if (prk == PRK_ShCloud)
 		UpdateShCloud(pprompt);

@@ -110,8 +110,9 @@ enum RESPK : int
 	RESPK_ShCrossSaves,
 	RESPK_ShUpload,
 	RESPK_ShDownload,
+	RESPK_ShTrophies,         // (SafeHouse: the Trophies page, safehouse/trophies.h)
 
-	RESPK_Max = 88
+	RESPK_Max = 89
 };
 
 // -----------------------------------------------------------------------------
@@ -361,6 +362,9 @@ inline const RESPK s_arespkPauseMenuAll[] =
     RESPK_RestartLevel,
     RESPK_Map,
     RESPK_Options,
+#if defined(CANE_TROPHIES)
+    RESPK_ShTrophies,
+#endif
     RESPK_ExitLevel,
     RESPK_Quit,
     RESPK_ExitToDesktop
@@ -382,6 +386,9 @@ inline const RESPK s_arespkOptionsMenuAll[] =
     RESPK_Video,
     RESPK_Controls,
 	RESPK_AutoIconify,
+#if defined(CANE_TROPHIES)
+    RESPK_ShTrophies,         // (at the title only: in a game the pause menu has it)
+#endif
     RESPK_Back
 };
 
@@ -606,6 +613,7 @@ inline const char* s_mprespkachz[RESPK_Max] =
 	"Cross-Saves...",       // 85 RESPK_ShCrossSaves
 	"Upload to Cloud...",   // 86 RESPK_ShUpload
 	"Download",             // 87 RESPK_ShDownload
+	"Trophies",             // 88 RESPK_ShTrophies
 };
 
 // -----------------------------------------------------------------------------
@@ -675,7 +683,8 @@ inline RESPD s_arespd[RESPK_Max] =
 	{ 0, nullptr }, { 0, nullptr }, { 0, nullptr }, { 0, nullptr },
 	{ 0, nullptr },
 	{ 0, nullptr },           // 84 RESPK_HudPlacement
-	{ 0, nullptr }, { 0, nullptr }, { 0, nullptr }   // 85..87 (SafeHouse: Cross-Saves)
+	{ 0, nullptr }, { 0, nullptr }, { 0, nullptr },  // 85..87 (SafeHouse: Cross-Saves)
+	{ 0, nullptr }            // 88 RESPK_ShTrophies
 };
 
 // -----------------------------------------------------------------------------
