@@ -1,5 +1,6 @@
 #include "dzg.h"
 #include "ps2_float.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -60,6 +61,12 @@ namespace
 
     void ClampVectorLength(glm::vec3* pvec, float lengthMax)
     {
+        // Bodies wedged between others can make the solution so large that its squared length saturates: the
+        // division below then leaves 1e22 units a second, and the next step has positions that are not numbers.
+        const float largest = std::max({std::fabs(pvec->x), std::fabs(pvec->y), std::fabs(pvec->z)});
+        if (largest > 1.0e18f)
+            *pvec = *pvec / largest * lengthMax;
+
         const float lengthSq = DotEe(*pvec, *pvec);
         const float lengthMaxSq = EeMul(lengthMax, lengthMax);
 
