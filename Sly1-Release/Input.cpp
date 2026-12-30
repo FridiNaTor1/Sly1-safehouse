@@ -338,8 +338,10 @@ uint32_t GrfKeyboardHeld(GLFWwindow* window)
     for (int i = 0; i < static_cast<int>(g_cameraKeyBindings.size()); ++i)
         if (FKeyHeld(window, g_cameraKeyBindings[i]))
             grf |= 1U << (BTN_MAX + i);
+#if !defined(__ANDROID__)   // (there it is Android's Back: no keyboard, so the prompts stay)
     if (FKeyHeld(window, GLFW_KEY_ESCAPE))
         grf |= 1U << (BTN_MAX + 4);
+#endif
     for (int slot = 0; slot < cane::settings::kSly1RhythmKeyCount; ++slot)
         if (FKeyHeld(window, sly1actions::RhythmKey(slot)))
             grf |= 1U << (BTN_MAX + 5 + slot);

@@ -91,6 +91,8 @@ const char* PchzShExitLabel()
 		return nullptr;
 	if (FJapaneseContent())
 		return "ランチャーに戻る";
+	if (FKoreanContent())
+		return "런처로 나가기";
 	return ContentUiText("Quit to Launcher", "Retour au lanceur", "Zurück zum Launcher", "Volver al lanzador", "Torna al launcher");
 }
 
