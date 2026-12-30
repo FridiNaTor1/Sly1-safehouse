@@ -27,6 +27,7 @@
 #include "safehouse/launcher.h"
 #include "safehouse/debugmenu.h"
 #include "safehouse/shadownet.h"
+#include "safehouse/trophies.h"
 #include "safehouse/coop.h"
 #endif
 #include <atomic>
@@ -335,6 +336,9 @@ void RunGameFrame()
         ShDrawDebug();
         ShSpeedrunFrame();   // (safehouse/shadownet.h: speedrunner mode's end triggers, the submission's answer)
         ShDrawSpeedrun();
+#if defined(CANE_TROPHIES)
+        ShTrophiesFrame();   // (safehouse/trophies.h: what is new, and its message)
+#endif
         }
 #endif
     }
@@ -690,6 +694,9 @@ int RunApplication(const std::vector<std::string>& arguments)
         RefreshContentPackage(cane::DataDirectory());
 #endif
         Startup();
+#if defined(CANE_TROPHIES)
+		ShTrophiesStart();   // (safehouse/trophies.h)
+#endif
 		#ifdef _WIN32
 		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
 		#endif
@@ -709,6 +716,9 @@ int RunApplication(const std::vector<std::string>& arguments)
 
 		}
 		s_framePacer = nullptr;
+#if defined(CANE_TROPHIES)
+		ShTrophiesStop();
+#endif
 
 #ifdef _WIN32
 		ShutdownLiveResizeWindowProc();

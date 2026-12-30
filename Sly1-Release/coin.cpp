@@ -2,6 +2,7 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/coop.h"
 #endif
+#include "safehouse/trophies.h"
 #include "target.h"
 #include "chkpnt.h"
 #include "acr.h"
@@ -1176,6 +1177,7 @@ void AddLife()
 void OnCoinSmack(COIN* pcoin)
 {
 	++g_pgsCur->ccoin;
+	ShTrophyCoin();   // (safehouse/trophies.h: the balance, before the 100th coin sets it back)
 
 	if (g_pgsCur->ccoin <= 99)
 		return;

@@ -9,6 +9,10 @@
 //   clues           every clue bottle of the level collected
 //   grfls=HEX       the level's progress flags in the save or'ed with HEX (2 key, 4 vault, 8 sprint; a warp to the
 //                   same level then loads it so)
+//   coin=N          N coins collected, one after the other, as when they reach the counter
+//   vault           the level's vault opened, as by its combination
+//   gsvault=HEX     the save's vault flags (GRFVAULT) or'ed with HEX
+//   world=N         world N (0-5) complete, as by its boss's defeat
 //   objs=CID        every object of a class (decimal CID) logged: oid, position, the class's own state
 //   charm           a charm awarded (CreateSwCharm: it swirls towards the bracelet)
 //   charmrace       ProjectCane #57: what a level door does to a swirling / sticking charm when it fires inside the
@@ -173,6 +177,26 @@ bool ShTestStep(const std::string& action, const std::string& arg)
 	{
 		if (g_plsCur != nullptr) g_plsCur->grfls = static_cast<FLS>(g_plsCur->grfls | std::strtol(arg.c_str(), nullptr, 16));
 		std::printf("test: grfls 0x%X\n", g_plsCur != nullptr ? unsigned(g_plsCur->grfls) : 0u);
+	}
+	else if (action == "coin")
+	{
+		const std::vector<LO*> aplo = AploOfCid(CID_COIN);
+		for (int i = std::atoi(arg.c_str()); i > 0 && !aplo.empty(); --i) OnCoinSmack(reinterpret_cast<COIN*>(aplo.front()));
+		std::printf("test: coins %d (%d coin objects)\n", g_pgsCur->ccoin, int(aplo.size()));
+	}
+	else if (action == "vault")
+	{
+		if (g_psw != nullptr && g_psw->pvault != nullptr) OpenVault(g_psw->pvault);
+		std::printf("test: vault flags 0x%X\n", unsigned(g_pgsCur->grfvault));
+	}
+	else if (action == "gsvault")
+	{
+		g_pgsCur->grfvault |= static_cast<uint32_t>(std::strtoul(arg.c_str(), nullptr, 16));
+		std::printf("test: vault flags 0x%X, available 0x%X\n", unsigned(g_pgsCur->grfvault), unsigned(GetAvailableVaultFlags()));
+	}
+	else if (action == "world")
+	{
+		if (const int i = std::atoi(arg.c_str()); i >= 0 && i < GAMEWORLD_Max) SetWorldComplete(static_cast<GAMEWORLD>(i));
 	}
 	else if (action == "objs")
 	{

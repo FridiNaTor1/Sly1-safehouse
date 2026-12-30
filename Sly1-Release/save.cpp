@@ -13,6 +13,7 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/settings.h"
 #endif
+#include "safehouse/trophies.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -1201,6 +1202,7 @@ int LoadCurrentSave(SAVEDATA* psaveData)
 
     // GS is entirely persistent value data; it contains no runtime pointers.
     *g_pgsCur = *src;
+    ShTrophySaveLoaded();   // (safehouse/trophies.h: what the save proves is given at once)
     ApplyVibrationSetting(g_pgsCur);
     const ptrdiff_t slot = psaveData->pgsCurrentSave - psaveData->saveData;
     if (slot >= 0 && slot < SAVE_SLOT_COUNT)
