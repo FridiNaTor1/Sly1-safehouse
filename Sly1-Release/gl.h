@@ -334,6 +334,8 @@ extern GLint glslBlipDtFrame;
 extern GLint glslBlipCameraMat;
 extern GLint glslBlipAlphaPass;
 #ifdef CANE_MULTIPLAYER
+// Set before InitGL(false): the window is not for a test, it is shown later (an online session's, when its level starts).
+extern bool g_fWindowShownLater;
 extern GLint glslBlipAuraColor;
 #endif
 extern GLuint glslLsmShadow;
