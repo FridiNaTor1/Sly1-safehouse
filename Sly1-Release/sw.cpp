@@ -220,7 +220,13 @@ const char* GetResponseText(SW* psw, RESPK respk)
 bool FOverflowSwLo(SW* psw, LO* plo, bool fHiPri)
 {
 	bool fSo = (plo->pvtlo->grfcid & 2) != 0;
-	return fSo && psw->cpsoRoot > 246 && !fHiPri;
+#if defined(CANE_MULTIPLAYER)
+	// Half the table is left for the players and who still comes.
+	constexpr int cpsoRootMost = MAX_ROOT_OBJECTS / 2;
+#else
+	constexpr int cpsoRootMost = MAX_ROOT_OBJECTS - 10;
+#endif
+	return fSo && psw->cpsoRoot > cpsoRootMost && !fHiPri;
 }
 
 std::shared_ptr<XA> PxaAllocSw(SW* psw)
@@ -875,7 +881,7 @@ void LoadSwFromBrx(SW* psw, CBinaryInputStream* pbis)
 	// The original world loader keeps a small pool of reusable particle-group
 	// objects. Removing each newly-created group transfers it to its class free
 	// list, where PripgNew/PblipgNew can activate it later.
-	for (int i = 0; i < 10; ++i)
+	for (int i = 0; i < RIPG_COUNT; ++i)
 	{
 		LO* ploRipg = PloNew(CID_RIPG, psw, nullptr, OID_rip_group, -1);
 		// PloNew does not add the object to the world.  OnRipgRemove is what
