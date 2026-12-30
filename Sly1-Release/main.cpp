@@ -23,6 +23,7 @@
 #include "../platform/platform.h"
 #ifdef CANE_MULTIPLAYER
 #include "network/players.h"
+#include "network/upscale.h"
 #include "network/engine.h"
 #include "network/command_line.h"
 #endif
@@ -387,6 +388,10 @@ void RunGameFrame()
     {
 #if defined(CANE_SAFEHOUSE)
         if (fOnline || !FShCoopPresent())   // (local co-op: the views, the shared bar, then the overlays)
+#endif
+#ifdef CANE_MULTIPLAYER
+        if (!cane::coop::drawUpscaled(g_gl.fbc, g_gl.renderWidth, g_gl.renderHeight, g_gl.presentWidth, g_gl.presentHeight,
+                                      g_gl.sao, g_outputGamma))
 #endif
         {
         glScreenShader.Use();

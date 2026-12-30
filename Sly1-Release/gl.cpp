@@ -19,6 +19,7 @@
 #endif
 #ifdef CANE_MULTIPLAYER
 #include "network/players.h"
+#include "network/upscale.h"
 #endif
 #include <cmath>
 #include <cstdlib>
@@ -914,6 +915,9 @@ void GL::TerminateGL()
 	glDeleteBuffers(1, &cmUBO);
 
 	glScreenShader.Delete();
+#ifdef CANE_MULTIPLAYER
+	cane::coop::releaseUpscaling();
+#endif
 	glGlobShader.Delete();
 	glCelBorderShader.Delete();
 	glGeomShader.Delete();
@@ -1637,6 +1641,10 @@ void FrameBufferSizeCallBack(GLFWwindow* window, int width, int height)
 		sceneW = (std::max)(1, static_cast<int>(std::lround(presentW * scale)));
 		sceneH = (std::max)(1, static_cast<int>(std::lround(presentH * scale)));
 	}
+#ifdef CANE_MULTIPLAYER
+	else
+		cane::coop::upscaledSceneSize(presentW, presentH, sceneW, sceneH);
+#endif
 
 	// UI and HUD layout always use the actual output size. Only the scene
 	// framebuffer changes with the internal-resolution option.
