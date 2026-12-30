@@ -2394,6 +2394,12 @@ const char* AchzFromRespk(RESPK respk)
 	else if (respk == RESPK_DialogueVolume)
 		std::snprintf(g_achzRespk65, sizeof(g_achzRespk65), "%s: %d%%", PcText("Dialogue", "Dialogues", "Dialog", "Diálogo", "Dialoghi"), static_cast<int>(GetUserDialogueVolume() * 100.0f + 0.5f));
 
+#if defined(CANE_SAFEHOUSE)
+	// (Quit to Launcher in place of Exit to Desktop, on the USA disc too: safehouse/launcher.h)
+	if (respk == RESPK_ExitToDesktop)
+		if (const char* pchz = PchzShExitLabel())
+			return pchz;
+#endif
 	if (FLocalizedContent())
 	{
 		switch (respk)
@@ -2405,11 +2411,6 @@ const char* AchzFromRespk(RESPK respk)
 		case RESPK_ResetVideo: return PcText("Reset Video Settings", "Réinitialiser les paramètres vidéo", "Videoeinstellungen zurücksetzen", "Restablecer ajustes de vídeo", "Ripristina impostazioni video");
 		case RESPK_ResetMappings: return PcText("Reset Mappings", "Réinitialiser les commandes", "Belegung zurücksetzen", "Restablecer asignaciones", "Ripristina configurazione");
 		case RESPK_ExitToDesktop:
-#if defined(CANE_SAFEHOUSE)
-			// (the Collection Style Launcher's Quit to Launcher: safehouse/launcher.h)
-			if (const char* pchz = PchzShExitLabel())
-				return pchz;
-#endif
 			return PcText("Exit to Desktop", "Quitter vers le bureau", "Zum Desktop beenden", "Salir al escritorio", "Esci al desktop");
 		default: break;
 		}
