@@ -33,6 +33,7 @@ SO* NewSo()
 void InitSwBusySoDl(SW* psw)
 {
 	InitDl(&psw->dlBusySo, offsetof(SO, dleBusySo));
+	InitDl(&psw->dlRestSo, offsetof(SO, dleBusySo));
 }
 
 void InitSwRootDl(SW *psw)

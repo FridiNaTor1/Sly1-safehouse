@@ -142,6 +142,8 @@ struct MRG
     std::vector <ALO*> apalo;
 };
 
+namespace cane::coop { struct CustomMapHulls; }
+
 // Local Object
 class LO : public BASIC
 {
@@ -165,9 +167,18 @@ class LO : public BASIC
     // map's fixed scenery.
     bool presentationOnly = false;
     bool customMapImmutable = false;
+    // (network/custom_map_rest.h) a root of a converted map that nobody touches: it waits in SW::dlRestSo; how often it
+    // came to rest; the hulls of a cell of fixed scenery.
+    bool customMapResting = false;
+    unsigned int customMapRests = 0;
+    const cane::coop::CustomMapHulls* customMapHulls = nullptr;
+    // A hull of a converted map: convex, its BSP is one chain of outward planes (see FConvexesApart).
+    bool customMapConvex = false;
 };
 
 extern std::vector<std::shared_ptr<LO>> allWorldObjs;
+// Counts what comes to allWorldObjs and leaves it, for lists made from it.
+extern unsigned int g_cworldObjsChanged;
 
 template <class T>
 T* NewWorldObject()
@@ -175,6 +186,7 @@ T* NewWorldObject()
     auto pobj = std::make_shared<T>();
     T* pobjRaw = pobj.get();
     allWorldObjs.emplace_back(std::move(pobj));
+    ++g_cworldObjsChanged;
     return pobjRaw;
 }
 

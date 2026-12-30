@@ -1,6 +1,7 @@
 #include "mark.h"
 #include "hide.h"
 #ifdef CANE_MULTIPLAYER
+#include "network/custom_map_rest.h"
 #include "network/custom_map_runtime.h"
 #endif
 #include <cstdio>
@@ -541,7 +542,7 @@ int CplsgFindEdgePath(SURF* asurf, int isurf, int isurfTarget, LSG* plsgEdge, LS
 void MarkSoContactsBspBsp(SO* pso0, SO* pso1, int cbspPruned, BSP* abspPruned, BSP* pbspPruned, XP** ppxpFirst)
 {
     int aclsg[2] = {};
-    LSG aalsg[2][128] = {};
+    LSG aalsg[2][128];   // (35 KB, not cleared: only the aclsg[side] entries that the clipping wrote are read)
     int aciposEmbed[2] = {};
     int aaiposEmbed[2][64] = {};
     LSG* aaplsgEmbed[2][64] = {};
@@ -1110,6 +1111,41 @@ int FMarkSoContactsCenterSphere(SO* pso0, SO* pso1, XP** ppxpFirst)
     return fHit != 0;
 }
 
+#ifdef CANE_MULTIPLAYER
+// Two hulls of a converted map (convex both) with a face of one that has all of the other in front of it: clipping their
+// edges against each other would find nothing. True for most pairs that are near enough to be looked at.
+static bool FPlaneApart(int cbsp, const BSP* absp, const GEOM& geom)
+{
+    for (int ibsp = 0; ibsp < cbsp; ++ibsp)
+    {
+        const glm::vec3 normal = absp[ibsp].psurf->normal;
+        const float gDot = absp[ibsp].psurf->gDot + 0.01f;
+        bool fFront = true;
+
+        for (const glm::vec3& pos : geom.apos)
+        {
+            if (glm::dot(pos, normal) <= gDot)
+            {
+                fFront = false;
+                break;
+            }
+        }
+
+        if (fFront)
+            return true;
+    }
+
+    return false;
+}
+
+static bool FConvexesApart(SO* pso0, SO* pso1, int cbspPruned, const BSP* abspPruned)
+{
+    return pso0->customMapConvex && pso1->customMapConvex &&
+        (FPlaneApart(cbspPruned, abspPruned, pso0->geomWorld) ||
+         FPlaneApart(static_cast<int>(pso0->bspc.absp.size()), pso0->bspc.absp.data(), pso1->geomWorld));
+}
+#endif
+
 void AddSoXps(SO* psoRoot, SO* psoOther, int fCenterXp, int cbspPruned, BSP* abspPruned, BSP* pbspPruned, XP** ppxpFirst)
 {
     for (SO* pso0 = psoRoot->dlPhys.psoFirst; pso0 != nullptr; pso0 = pso0->dlePhys.psoNext)
@@ -1187,7 +1223,13 @@ void AddSoXps(SO* psoRoot, SO* psoOther, int fCenterXp, int cbspPruned, BSP* abs
         if (!psoOther->fSphere)
         {
             if (!pso0->fSphere)
+            {
+#ifdef CANE_MULTIPLAYER
+                if (FConvexesApart(pso0, psoOther, cbspPruned, abspPruned))
+                    continue;
+#endif
                 MarkSoContactsBspBsp(pso0, psoOther, cbspPruned, abspPruned, pbspPruned, ppxpFirst);
+            }
             else
             {
                 bool useUnpruned =
@@ -1229,6 +1271,24 @@ XP* PxpMarkSwContactsRoot(SW* psw, SO** apso, int fCenterXp)
 
     int cbspFullMax = 0;
 
+#ifdef CANE_MULTIPLAYER
+    // A cell of a converted map holds hundreds of fixed hulls: only those the other side can reach are looked at.
+    static thread_local std::vector<SO*> apsoHull;
+    const bool fHulls = apsoRoot[1]->customMapHulls != nullptr;
+
+    if (fHulls)
+    {
+        const glm::vec3 reach(apsoRoot[0]->sRadiusPrune);
+
+        cane::coop::customMapHullsNear(apsoRoot[1]->customMapHulls, apsoRoot[0]->posPrune - reach, apsoRoot[0]->posPrune + reach, apsoHull);
+
+        if (apsoHull.empty())
+            return nullptr;
+
+        cbspFullMax = cane::coop::customMapHullNodes(apsoRoot[1]->customMapHulls);
+    }
+    else
+#endif
     for (SO* psoPhys = apsoRoot[1]->dlPhys.psoFirst; psoPhys != nullptr; psoPhys = psoPhys->dlePhys.psoNext)
         cbspFullMax = std::max(cbspFullMax, psoPhys->bspc.cbspFull);
 
@@ -1244,7 +1304,14 @@ XP* PxpMarkSwContactsRoot(SW* psw, SO** apso, int fCenterXp)
 
     BSP* pbspBase = abspPruned.data();
 
+#ifdef CANE_MULTIPLAYER
+    size_t ipsoHull = 0;
+    const auto next = [&](SO* pso) { return !fHulls ? pso->dlePhys.psoNext : ++ipsoHull < apsoHull.size() ? apsoHull[ipsoHull] : nullptr; };
+
+    for (SO* psoPhys = fHulls ? apsoHull.front() : apsoRoot[1]->dlPhys.psoFirst; psoPhys != nullptr; psoPhys = next(psoPhys))
+#else
     for (SO* psoPhys = apsoRoot[1]->dlPhys.psoFirst; psoPhys != nullptr; psoPhys = psoPhys->dlePhys.psoNext)
+#endif
     {
         if (psoPhys->fNoXpsSelf)
             continue;

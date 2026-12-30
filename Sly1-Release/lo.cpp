@@ -709,6 +709,7 @@ void DeleteLo(LO* plo)
 }
 
 std::vector<std::shared_ptr<LO>> allWorldObjs;
+unsigned int g_cworldObjsChanged = 0;
 
 void ReleaseWorldObject(LO* plo)
 {
@@ -723,7 +724,10 @@ void ReleaseWorldObject(LO* plo)
 		[plo](const std::shared_ptr<LO>& pobj) { return pobj.get() == plo; });
 
 	if (it != allWorldObjs.end())
+	{
 		allWorldObjs.erase(it);
+		++g_cworldObjsChanged;
+	}
 }
 
 OTYP s_aotypEvtParm[44] =

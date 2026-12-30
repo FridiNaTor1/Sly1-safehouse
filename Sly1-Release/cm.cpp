@@ -18,6 +18,7 @@
 #include "safehouse/coop.h"
 #endif
 #ifdef CANE_MULTIPLAYER
+#include "network/custom_map_rest.h"
 #include "network/engine.h"
 #endif
 #include "movetrig.h"
@@ -1505,6 +1506,21 @@ int FFindCmClearInterval(float duMin, int cpso, SO** apso, glm::vec3* pposFrom, 
 		if (pso == nullptr || pso->bspcCamera.absp.size() == 0)
 			continue;
 
+#ifdef CANE_MULTIPLAYER
+		// A converted map is made of hundreds of small hulls: those the line passes by need no look at their faces.
+		if (pso->paloRoot != nullptr && pso->paloRoot->customMapHulls != nullptr)
+		{
+			const glm::vec3 dpos = *pposTo - *pposFrom;
+			const glm::vec3 dposHull = pso->xf.posWorld - *pposFrom;
+			const float dposLen2 = glm::dot(dpos, dpos);
+			const float u = dposLen2 > 0.0f ? glm::clamp(glm::dot(dposHull, dpos) / dposLen2, 0.0f, 1.0f) : 0.0f;
+			const glm::vec3 dposPassed = dposHull - dpos * u;
+
+			if (glm::dot(dposPassed, dposPassed) > (pso->sRadiusSelf + 1.0f) * (pso->sRadiusSelf + 1.0f))
+				continue;
+		}
+#endif
+
 		clsg += ClsgClipEdgeToBsp(pso->bspcCamera.absp.data(), pposFrom, pposTo, nullptr, 64 - clsg, alsg + clsg);
 	}
 
@@ -1579,6 +1595,34 @@ void SquishCmEye(glm::vec3* pposEyePrev, float sdposMax, void* pvContext, int cp
 {
 	SBI asbi[64];
 	int csbi = 0;
+
+#ifdef CANE_MULTIPLAYER
+	// Between the shelves of a converted map there are more faces than fit. The nearest ones count, not the first.
+	const bool fNearest = cane::coop::customMapHasHulls();
+	static thread_local std::vector<SBI> asbiAll;
+
+	if (fNearest)
+	{
+		asbiAll.clear();
+
+		for (int ipso = 0; ipso < cpso; ++ipso)
+		{
+			SO* pso = apso[ipso];
+
+			if (pso == nullptr || pso->bspcCamera.absp.size() == 0 || glm::distance(pso->xf.posWorld, *pposEyePrev) > pso->sRadiusSelf + sRadius)
+				continue;
+
+			SBI asbiOne[64];
+			const int csbiOne = CsbiIntersectSphereBsp(pposEyePrev, sRadius, pso->bspcCamera.cbspFull, pso->bspcCamera.absp.data(), nullptr, &pso->geomCameraWorld, 64, asbiOne);
+			asbiAll.insert(asbiAll.end(), asbiOne, asbiOne + csbiOne);
+		}
+
+		csbi = std::min(static_cast<int>(asbiAll.size()), 64);
+		std::partial_sort(asbiAll.begin(), asbiAll.begin() + csbi, asbiAll.end(), [](const SBI& sbi0, const SBI& sbi1) { return sbi0.gDist < sbi1.gDist; });
+		std::copy_n(asbiAll.begin(), csbi, asbi);
+		cpso = 0;
+	}
+#endif
 
     for (int ipso = 0; ipso < cpso && csbi < 64; ++ipso)
     {

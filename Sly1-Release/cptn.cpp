@@ -1,4 +1,7 @@
 #include "cptn.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/custom_map_rest.h"
+#endif
 #include "cm.h"
 #include "tn.h"
 #include "jt.h"
@@ -794,8 +797,21 @@ void FindCptnClearEyePosition(CPTN* pcptn, const glm::vec3* pposCenter, glm::vec
 
 	std::vector<SO*> apso;
 
-	const glm::vec3 posMin = glm::min(glm::min(*pposCenter, *pposEye), psoFocus->xf.posWorld);
-	const glm::vec3 posMax = glm::max(glm::max(*pposCenter, *pposEye), psoFocus->xf.posWorld);
+	glm::vec3 posMin = glm::min(glm::min(*pposCenter, *pposEye), psoFocus->xf.posWorld);
+	glm::vec3 posMax = glm::max(glm::max(*pposCenter, *pposEye), psoFocus->xf.posWorld);
+
+#ifdef CANE_MULTIPLAYER
+	// The places tried below lie all around the center. The game's own worlds are a few large objects, all of them in
+	// this box; a converted map is made of small hulls, so the box has to hold those at the sides, too.
+	if (cane::coop::customMapHasHulls())
+	{
+		const float sXYEye = glm::distance(glm::vec2(*pposCenter), glm::vec2(*pposEye));
+		const glm::vec3 dpos(sXYEye, sXYEye, 0.0f);
+
+		posMin = glm::min(posMin, *pposCenter - dpos);
+		posMax = glm::max(posMax, *pposCenter + dpos);
+	}
+#endif
 
 	IntersectSwBoundingBox(g_psw, nullptr, &posMin, &posMax, (PFNFILTER)FFilterCamera, nullptr, apso);
 

@@ -104,7 +104,9 @@ void UpdateSw(SW* psw, float dt)
             dliRoot.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(psoRoot) + dliRoot.m_ibDle);
 
 #ifdef CANE_MULTIPLAYER
-            if (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(psoRoot))
+            // What a converted map keeps still is hit by something busy, which drains the contact they share.
+            if (!psoRoot->customMapResting && psoRoot->customMapHulls == nullptr &&
+                (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(psoRoot)))
 #endif
             psoRoot->pvtso->pfnUpdateSoImpacts(psoRoot);
             psoRoot = static_cast<SO*>(*dliRoot.m_ppv);
@@ -206,7 +208,7 @@ void UpdateSwRealClock(SW* psw, float dt)
         dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(palo) + dli.m_ibDle);
 
 #ifdef CANE_MULTIPLAYER
-        if (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(palo))
+        if (!palo->customMapResting && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(palo)))
 #endif
         UpdateAloHierarchy(palo, dt);
 
