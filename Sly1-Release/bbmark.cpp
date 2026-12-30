@@ -1,6 +1,6 @@
 #include "bbmark.h"
 #include "mark.h"
-#include <unordered_set>
+#include <unordered_map>
 #include <vector>
 #ifdef CANE_MULTIPLAYER
 #include "network/authority.h"
@@ -227,7 +227,9 @@ void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
     // without an owned partner skip their pair lists. The internal/adjust
     // passes below still ask after each callback, as before.
     static thread_local std::vector<SO*> ownedRoots;
-    static thread_local std::unordered_set<const SO*> partners;
+    // Their pairs, seen from the partner: a cell of fixed scenery overlaps
+    // thousands of others, so its own list is not searched for the owner.
+    static thread_local std::unordered_map<const SO*,std::vector<OX*>> partners;
     ownedRoots.clear();partners.clear();
     const auto ownedRoot=[](const SO* pso){return std::find(ownedRoots.begin(),ownedRoots.end(),pso)!=ownedRoots.end();};
 #ifdef CANE_MULTIPLAYER
@@ -242,7 +244,7 @@ void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
         for (SO* pso : ownedRoots)
             if (pso->poxa)
                 for (OX* pox = pso->poxa->pox; pox != nullptr; pox = pox->poxNext)
-                    partners.insert(pox->psoOther);
+                    partners[pox->psoOther].push_back(pox->poxOther);
     }
 #endif
 
@@ -256,10 +258,13 @@ void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
 
         pso->fRecalcSwXpAll = 1;
         const bool foreign=owned && !ownedRoot(pso);
-        if (foreign && !partners.contains(pso))
+        const auto partner=foreign ? partners.find(pso) : partners.end();
+        if (foreign && partner==partners.end())
             continue;
 
-        for (OX* pox = pso->poxa->pox; pox != nullptr; pox = pox->poxNext)
+        size_t ipox=0;
+        const auto next=[&](OX* pox){return !foreign ? pox->poxNext : ++ipox<partner->second.size() ? partner->second[ipox] : nullptr;};
+        for (OX* pox = foreign ? partner->second.front() : pso->poxa->pox; pox != nullptr; pox = next(pox))
         {
             SO* apso[2];
             apso[0] = pso;

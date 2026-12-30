@@ -1754,6 +1754,7 @@ void CreateAloActadj(ALO* palo, int nPriority, ACTADJ** ppactadj)
 void UpdateAloConstraints(ALO* palo)
 {
 #ifdef CANE_MULTIPLAYER
+    if (palo->palox == nullptr) return;
     // Registered player skeletons are solved before authoritative capture.
     // Both views keep that canonical pose during rendering; private portrait
     // and preview clones retain their own constraint evaluation.
@@ -3925,7 +3926,8 @@ void RenderFastShadow(ALO* palo, CM* pcm, RO* pro)
 void RenderAloAll(ALO* palo, CM* pcm, RO* pro)
 {
 #ifdef CANE_MULTIPLAYER
-    if (cane::coop::hideOnlinePlayerBody(palo)) return;
+    // (No map object is a player's body unless a player holds it.)
+    if ((!palo->customMapDraw || palo->paloParent) && cane::coop::hideOnlinePlayerBody(palo)) return;
 #endif
 	if (palo->fHidden != 0)
 		return;
@@ -3933,7 +3935,7 @@ void RenderAloAll(ALO* palo, CM* pcm, RO* pro)
 	// Converted Source maps: fixed scenery outside the camera's PVS. Only the
 	// world traversal itself (no render override): a Prop Hunt disguise draws
 	// its source prop elsewhere through an override and must never be culled.
-	if (pro == nullptr && cane::coop::customMapCullObject(palo, pcm))
+	if (pro == nullptr && palo->customMapDraw && cane::coop::customMapCullObject(palo, pcm))
 		return;
 #endif
 
@@ -4103,6 +4105,12 @@ void RenderAloAll(ALO* palo, CM* pcm, RO* pro)
 		dliChild.m_ppv = reinterpret_cast<void**>(
 			reinterpret_cast<char*>(child) + dliChild.m_ibDle);
 
+#ifdef CANE_MULTIPLAYER
+		// A converted map's prop has up to hundreds of hulls as its parts.
+		if (child->customMapDraw == -1 && child->globset.cglob == 0 && child->dlChild.ploFirst == nullptr)
+			continue;
+#endif
+
 		if (child->pvtlo == nullptr || (child->pvtlo->grfcid & 1U) == 0)
 			continue;
 
@@ -4242,6 +4250,7 @@ void DupAloRo(ALO* palo, RO* proOrig, RO* proDup)
 void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 {
 #ifdef CANE_MULTIPLAYER
+    if (palo->customMapDraw && palo->globset.cglob == 0) return;
     if (cane::coop::filterPlayerModelNativeGeometry(palo, pcm, pro)) return;
 #endif
 	RPL    rpl{};
@@ -4262,7 +4271,7 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 		auto* pglobi = (palo->globset.aglobi.empty() ? nullptr : &palo->globset.aglobi[i]);
 #ifdef CANE_MULTIPLAYER
 		// Converted Source maps: a world chunk with no PVS-visible triangles.
-		if (pro == nullptr && cane::coop::customMapCullGlob(&glob, pcm))
+		if (pro == nullptr && palo->customMapDraw && cane::coop::customMapCullGlob(&glob, pcm))
 			continue;
 #endif
 

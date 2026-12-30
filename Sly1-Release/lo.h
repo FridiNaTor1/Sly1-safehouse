@@ -174,6 +174,9 @@ class LO : public BASIC
     const cane::coop::CustomMapHulls* customMapHulls = nullptr;
     // A hull of a converted map: convex, its BSP is one chain of outward planes (see FConvexesApart).
     bool customMapConvex = false;
+    // Set for every object a converted map made. 1: drawn as any other; -1: nothing to draw while nothing joined it;
+    // -2: one of the map's prop batches draws it; 2 and above: drawn with the visibility unit of this number less 2.
+    int customMapDraw = 0;
 };
 
 extern std::vector<std::shared_ptr<LO>> allWorldObjs;
