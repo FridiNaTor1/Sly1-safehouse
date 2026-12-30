@@ -6,7 +6,11 @@
 // Texture units 0-2 are reserved for the ambient, diffuse, and saturate
 // material maps. All projected shadows share one array texture on unit 3.
 inline constexpr int SHADOW_TEXTURE_UNIT = 3;
+#ifdef CANE_MULTIPLAYER
+inline constexpr int MAX_PROJECTED_SHADOW_LAYERS = 128; // the level's own and one for each player
+#else
 inline constexpr int MAX_PROJECTED_SHADOW_LAYERS = 64;
+#endif
 
 struct SHADOWBLK
 {
