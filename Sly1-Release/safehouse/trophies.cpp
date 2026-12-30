@@ -137,6 +137,13 @@ void ShowPicture(GLuint& tex, unsigned& serialTex, const uint8_t* rgba, int widt
 	serialTex = serial;
 }
 
+// The on-screen pad is the one in use: its joystick is the last id (touch.cpp). SLY2N_TOUCHPANEL=1: as if, for pictures.
+bool FTouchPad()
+{
+	static const bool s_fTest = std::getenv("SLY2N_TOUCHPANEL") != nullptr;
+	return s_fTest || g_joy.joystickId == GLFW_JOYSTICK_LAST;
+}
+
 void DrawMessage(float dt)
 {
 	const trophies::Line* pline = trophies::Message(dt, static_cast<int>(g_gl.height), static_cast<int>(HudBoxWidth() * 0.5f), FMayShow());
@@ -152,7 +159,10 @@ void DrawMessage(float dt)
 	ShowPicture(s_tex, s_serial, pline->rgba, pline->width, pline->height, pline->serial);
 	// At the right of the HUD's box, under the row of the counters
 	const float w = static_cast<float>(pline->width), h = static_cast<float>(pline->height);
-	const float x = std::floor(HudRight() - w - 0.02f * g_gl.height + pline->slide * w), y = std::floor(0.2f * g_gl.height);
+	float xRight = HudRight() - 0.02f * g_gl.height;
+	if (FTouchPad())   // (left of the on-screen R1 and R2)
+		xRight = std::min(xRight, g_gl.width - 0.32f * g_gl.height);
+	const float x = std::floor(xRight - w + pline->slide * w), y = std::floor(0.2f * g_gl.height);
 	glBlotShader.Use();
 	g_pfont->SetupDraw();
 	BindBlotTexture(s_tex);
@@ -192,7 +202,6 @@ namespace
 {
 GLuint s_texPage = 0;
 unsigned s_serialPage = 0;
-int s_joystick = -1;   // (the pad used last: the on-screen one is the last id, touch.cpp)
 
 void PageSound() { StartSound(static_cast<SFXID>(121), nullptr, nullptr, nullptr, 3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr); }
 JOY_BUTTON BtnBack() { return FJapaneseContent() ? BTN_CROSS : BTN_TRIANGLE; }
@@ -210,7 +219,6 @@ void ShOpenTrophyPage() { trophies::page::Open(); }
 
 void ShUpdateTrophyPage(JOY* pjoy)
 {
-	s_joystick = pjoy->joystickId;
 	trophies::page::Input in;
 	in.close = pjoy->IsPressed(BtnBack()) || pjoy->IsPressed(BTN_CIRCLE) || pjoy->IsPressed(BTN_START) || FMouseRightPressed();
 	const int dy = pjoy->DySelectionJoy(g_clock.tReal);
@@ -233,7 +241,7 @@ void ShDrawTrophyPage()
 {
 	const trophies::page::Drawing* pdrawing = nullptr;
 	if (trophies::page::IsOpen() && g_pfont != nullptr)
-		pdrawing = trophies::page::Draw(static_cast<int>(g_gl.width), static_cast<int>(g_gl.height), s_joystick == GLFW_JOYSTICK_LAST);
+		pdrawing = trophies::page::Draw(static_cast<int>(g_gl.width), static_cast<int>(g_gl.height), FTouchPad());
 	if (pdrawing == nullptr)
 	{
 		if (s_texPage != 0) glDeleteTextures(1, &s_texPage);
