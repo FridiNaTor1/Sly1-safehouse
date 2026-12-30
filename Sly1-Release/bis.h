@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 using byte = std::uint8_t;
+enum OID : int;
 
 enum BISK
 {
@@ -49,6 +50,12 @@ public:
     int32_t S32Read();
 
     float F32Read();
+
+    // An object's number (S16), and a script's whole number (S32), which can be an object's too. Every disc numbers
+    // the objects of its levels in its own way: ThiefRush turns them into the USA disc's (network/disc_numbers.h), so
+    // that players with different discs mean the same object.
+    OID OidRead();
+    int32_t ScriptNumberRead();
 
     glm::vec2 ReadVector2();
     glm::vec3 ReadVector();

@@ -23,7 +23,7 @@ std::shared_ptr <CPair> PpairSerializeIn(CBinaryInputStream* pbis)
     switch (tag)
     {
         case TAGK_S32:
-        pair->m_ref.SetS32(pbis->S32Read());
+        pair->m_ref.SetS32(pbis->ScriptNumberRead());
         break;
 
         case TAGK_F32:

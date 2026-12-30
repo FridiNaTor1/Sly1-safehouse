@@ -5,6 +5,7 @@
 #ifdef CANE_MULTIPLAYER
 #include "network/players.h"
 #include "network/engine.h"
+#include "network/disc_numbers.h"
 #endif
 #include "sound.h"
 #include "debug.h"
@@ -1620,6 +1621,9 @@ void DeleteWorld(SW *psw)
 
 	DeleteSwCollision();
 
+#ifdef CANE_MULTIPLAYER
+	cane::disc::endLevel();
+#endif
 	const int objectCount = static_cast<int>(allWorldObjs.size());
 	while (!allWorldObjs.empty())
 	{

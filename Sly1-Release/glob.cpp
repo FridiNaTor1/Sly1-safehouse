@@ -66,7 +66,7 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
 
     pglobset->mpibndoid.resize(pglobset->cbnd);
     for (int i = 0; i < pglobset->cbnd; i++)
-        pglobset->mpibndoid[i] = (OID)pbis->S16Read();
+        pglobset->mpibndoid[i] = pbis->OidRead();
 
     pglobset->cpose = pbis->U8Read();
 
@@ -196,7 +196,7 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
             wrbg.palo = palo;
             wrbg.pglob = &pglobset->aglob[i];
 
-            wrbg.oid = (OID)pbis->S16Read();
+            wrbg.oid = pbis->OidRead();
             wrbg.weki.wek = (WEK)pbis->S8Read();
 
             if (wrbg.weki.wek != WEK_Nil)
@@ -226,7 +226,7 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
 
         pglobset->aglob[i].posCenter = pbis->ReadVector();
         pglobset->aglob[i].sRadius   = pbis->F32Read();
-        pglobset->aglob[i].oid       = (OID)pbis->S16Read();
+        pglobset->aglob[i].oid       = pbis->OidRead();
         pglobset->aglob[i].rtck      = (RTCK)pbis->U8Read();
         pglobset->aglob[i].rp        = (RP)pbis->U8Read();
         pglobset->aglob[i].grfglob   = pbis->U8Read();

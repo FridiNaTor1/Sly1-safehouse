@@ -1,4 +1,7 @@
 #include "bis.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/disc_numbers.h"
+#endif
 
 CBinaryInputStream::CBinaryInputStream()
 {
@@ -269,6 +272,24 @@ float CBinaryInputStream::F32Read()
     float value{};
     ReadBytes(&value, sizeof(value));
     return value;
+}
+
+OID CBinaryInputStream::OidRead()
+{
+#ifdef CANE_MULTIPLAYER
+    return static_cast<OID>(cane::disc::object(S16Read()));
+#else
+    return static_cast<OID>(S16Read());
+#endif
+}
+
+int32_t CBinaryInputStream::ScriptNumberRead()
+{
+#ifdef CANE_MULTIPLAYER
+    return cane::disc::script(S32Read());
+#else
+    return S32Read();
+#endif
 }
 
 glm::vec2 CBinaryInputStream::ReadVector2()

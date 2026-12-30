@@ -84,7 +84,7 @@ void LoadSwObjectsFromBrx(SW *psw, ALO *paloParent, CBinaryInputStream *pbis)
 		// Objects class ID
 		CID cid = (CID)pbis->S16Read();
 		// Objects ID
-		OID oid = (OID)pbis->S16Read();
+		OID oid = pbis->OidRead();
 		// Objects splice event index
 		int isplice = pbis->S16Read();
 		// Making new object and initializing the object
@@ -168,6 +168,9 @@ void LoadOptionFromBrx(void* pvStruct, EOPID* peopid, CBinaryInputStream* pbis)
 					break;
 
 				case OTYP_Oid:
+					aref[iarg].SetS32(pbis->OidRead());
+					break;
+
 				case OTYP_Cid:
 				case OTYP_Sfxid:
 				case OTYP_Wid:
@@ -260,6 +263,9 @@ void LoadOptionFromBrx(void* pvStruct, EOPID* peopid, CBinaryInputStream* pbis)
 			return;
 
 			case OTYP_Oid:
+			*reinterpret_cast<int32_t*>(pbField) = pbis->OidRead();
+			return;
+
 			case OTYP_Cid:
 			case OTYP_Sfxid:
 			case OTYP_Wid:
@@ -393,6 +399,12 @@ void LoadOptionFromBrx(void* pvStruct, EOPID* peopid, CBinaryInputStream* pbis)
 		}
 
 		case OTYP_Oid:
+		{
+			const int16_t value = static_cast<int16_t>(pbis->OidRead());
+			reinterpret_cast<void(*)(void*, int16_t)>(pfnset)(pvStruct, value);
+			return;
+		}
+
 		case OTYP_Cid:
 		case OTYP_Sfxid:
 		case OTYP_Wid:

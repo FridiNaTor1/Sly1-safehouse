@@ -255,7 +255,7 @@ void LoadWarpFromBrx(WARP* pwarp, CBinaryInputStream* pbis)
 	for (int i = 0; i < pwarp->cpaseg; i++)
 	{
 		CID cid = (CID)pbis->S16Read();
-		OID oid = (OID)pbis->S16Read();
+		OID oid = pbis->OidRead();
 		uint16_t isplice = pbis->S16Read();
 
 		ASEG *paseg = (ASEG*)PloNew(cid, pwarp->psw, nullptr, oid, isplice);
@@ -269,7 +269,7 @@ void LoadWarpFromBrx(WARP* pwarp, CBinaryInputStream* pbis)
 	pwarp->aoidHide.resize(pwarp->coidHide);
 
 	for (int i = 0; i < pwarp->coidHide; i++)
-		pwarp->aoidHide[i] = (OID)pbis->S16Read();
+		pwarp->aoidHide[i] = pbis->OidRead();
 }
 
 void CloneWarp(WARP* pwarp, WARP* pwarpBase)
@@ -602,7 +602,7 @@ void LoadExitFromBrx(EXIT* pexit, CBinaryInputStream* pbis)
 	for (int i = 0; i < pexit->cpaseg; ++i)
 	{
 		const CID cid = static_cast<CID>(pbis->S16Read());
-		const OID oid = static_cast<OID>(pbis->S16Read());
+		const OID oid = pbis->OidRead();
 		const uint16_t isplice = pbis->U16Read();
 
 		ASEG* paseg = static_cast<ASEG*>(PloNew(cid, pexit->psw, pexit->paloParent, oid, isplice));

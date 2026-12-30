@@ -312,8 +312,8 @@ void LoadDialogEventsFromBrx(DIALOG* pdialog, CBinaryInputStream* pbis, int* pcd
 
 			case DEK_SpeakerLeft:
 			case DEK_SpeakerRight:
-			pde->speaker.oid = static_cast<OID>(pbis->S16Read());
-			pde->speaker.oidReplace = static_cast<OID>(pbis->S16Read());
+			pde->speaker.oid = pbis->OidRead();
+			pde->speaker.oidReplace = pbis->OidRead();
 			break;
 
 			case DEK_Talk:
@@ -321,15 +321,15 @@ void LoadDialogEventsFromBrx(DIALOG* pdialog, CBinaryInputStream* pbis, int* pcd
 			pde->talk.dtPause = pbis->F32Read();
 			pde->talk.fUser = pbis->U8Read();
 			pde->talk.dpk = static_cast<DPK>(pbis->U8Read());
-			pde->talk.oidSpeaker = static_cast<OID>(pbis->S16Read());
-			pde->talk.oidLipsAseg = static_cast<OID>(pbis->S16Read());
-			pde->talk.oidFocus = static_cast<OID>(pbis->S16Read());
-			pde->talk.oidPntAnchor = static_cast<OID>(pbis->S16Read());
+			pde->talk.oidSpeaker = pbis->OidRead();
+			pde->talk.oidLipsAseg = pbis->OidRead();
+			pde->talk.oidFocus = pbis->OidRead();
+			pde->talk.oidPntAnchor = pbis->OidRead();
 			pde->talk.pchzText = pbis->ReadStringAlloc();
 			break;
 
 			case DEK_CallSplice:
-			pde->splice.oidLabel = static_cast<OID>(pbis->S16Read());
+			pde->splice.oidLabel = pbis->OidRead();
 			break;
 
 			case DEK_ShowLetterbox:
