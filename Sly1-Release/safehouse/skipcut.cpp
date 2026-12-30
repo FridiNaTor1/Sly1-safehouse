@@ -1,6 +1,7 @@
 // See skipcut.h.
 #include "skipcut.h"
 #include "settings.h"
+#include "frame.h"
 #include "../Input.h"
 #include "../clock.h"
 #include "../binoc.h"
@@ -152,6 +153,7 @@ void StopFast()
 	if (!s_skip.fFast)
 		return;
 	s_skip.fFast = false;
+	ShLevelLoad(false);
 	ShSetSkipCutSound(false);
 	// (a rumble a skipped scene started goes no further than the scene: the pad still at the scene's end)
 	StopJoyRumble(&g_joy);
@@ -162,6 +164,7 @@ void StopFast()
 void StartFast()
 {
 	s_skip.fFast = true;
+	ShLevelLoad(true);   // (the Switch's CPU boost while nothing is drawn: frame.h)
 	s_skip.cstep = 0;
 	s_skip.tFastStart = g_clock.t;
 	s_skip.fHint = false;

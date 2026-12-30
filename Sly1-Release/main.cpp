@@ -729,6 +729,12 @@ int RunApplication(const std::vector<std::string>& arguments)
 	{
 		ReportFatalRuntimeError(exception.what());
 		std::fflush(nullptr);
+#if defined(CANE_SAFEHOUSE) && defined(__SWITCH__)
+		// (the sound's threads end here; the Switch's runtime closes the screen, shows the message and goes back to
+		// the launcher)
+		ShutdownSound();
+		throw;
+#endif
 		std::_Exit(EXIT_FAILURE);
 	}
 	catch (...)

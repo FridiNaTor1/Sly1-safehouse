@@ -24,5 +24,6 @@ bool ShFrameRateUncapped(int frameRate);
 bool ShFixedFrameRates(std::vector<int>& rates);
 // A frame rate from the settings file made one this display offers (the nearest fixed rate; unchanged elsewhere).
 int ShSupportedFrameRate(int frameRate);
-// Around a level load (main.cpp: the transition): the Switch's CPU boost while it runs.
+// Around a level load (main.cpp: the transition) and a cutscene's fast-forward (skipcut.cpp): the Switch's CPU boost while
+// it runs. The calls nest.
 void ShLevelLoad(bool fStarting);

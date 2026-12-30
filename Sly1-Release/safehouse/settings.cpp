@@ -7,6 +7,9 @@
 #include "../gl.h"
 #include "../../platform/platform.h"
 #include <safehouse/monitor_select.h>
+#if defined(__SWITCH__)
+#include <safehouse/switch/io_worker.h>
+#endif
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cmath>
@@ -176,6 +179,9 @@ static void InputFromModel()
 bool ShLoadSystemSettings(VIDEOSAVESETTINGS* settings)
 {
 	const auto userDir = cane::userDirectory();
+#if defined(__SWITCH__)
+	CaneIo::Drain();   // (a queued settings write lands first)
+#endif
 	const st::Sly2Load result = st::loadSly1(userDir, s_model);
 	s_fUnreadable = result == st::Sly2Load::Unreadable;
 	std::printf("settings: %s (%s)\n", cane::utf8(st::sly1SettingsPath(userDir)).c_str(),
@@ -216,10 +222,21 @@ bool ShSaveSystemSettings(const VIDEOSAVESETTINGS& settings)
 	s_fGiven = true;
 	// (the file read again: keys this build does not know, written by hand or by a newer launcher, are kept)
 	const auto userDir = cane::userDirectory();
+#if defined(__SWITCH__)
+	// (on the settings thread, so the SD card never stalls a menu)
+	return CaneIo::QueueSettings([userDir, model = s_model]() mutable
+	{
+		st::Sly1Settings onDisk;
+		if (st::loadSly1(userDir, onDisk) == st::Sly2Load::Ok)
+			model.unknown = onDisk.unknown;
+		return st::saveSly1(userDir, model);
+	});
+#else
 	st::Sly1Settings onDisk;
 	if (st::loadSly1(userDir, onDisk) == st::Sly2Load::Ok)
 		s_model.unknown = onDisk.unknown;
 	return st::saveSly1(userDir, s_model);
+#endif
 }
 
 const cane::settings::Sly1Settings& ShSettings() { return s_model; }

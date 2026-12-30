@@ -602,6 +602,10 @@ bool ReadSaveSlot(int slot, GS* save, VIDEOSAVESETTINGS* legacyVideo, bool* hasL
     if (save == nullptr || legacyVideo == nullptr || hasLegacyVideo == nullptr)
         return false;
 
+#if defined(CANE_SAFEHOUSE) && defined(__SWITCH__)
+    // (the SD card's FAT has no atomic rename: a replacement that was interrupted left the save as .previous)
+    CaneIo::RecoverFile(SaveSlotPath(slot));
+#endif
     std::ifstream stream(SaveSlotPath(slot), std::ios::binary);
     SaveFileHeader header{};
     if (!stream.read(reinterpret_cast<char*>(&header), sizeof(header)) ||

@@ -1020,6 +1020,11 @@ void SetPromptPrk(PROMPT* pprompt)
 			// (one Controls page for the keyboard, the mouse and the controller: remappage.h)
 			if (response == RESPK_ControllerMapping)
 				continue;
+#if defined(__SWITCH__)
+			// The Switch has no other window to take the controllers.
+			if (response == RESPK_DisableControllerWhenUnfocused)
+				continue;
+#endif
 #endif
 			prd.arespk[prd.crespk++] = response;
 		}
