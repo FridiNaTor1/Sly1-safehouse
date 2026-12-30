@@ -969,6 +969,11 @@ void UpdateExit(EXIT* pexit, float dt)
 	glm::vec3 posLocal{};
         ConvertAloPos(nullptr, pexit, &player->xf.posWorld, &posLocal);
         const bool inside=FCheckTbspPoint(pexit->atbsp.data(), &posLocal);
+#ifdef CANE_MULTIPLAYER
+        // Native exits begin blocked until a Sly who starts inside has left.
+        // The same for each player's new life: the level goes on around it.
+        eligible=cane::coop::onlineExitEntered(pexit,player,inside) && eligible;
+#endif
         const bool nearExit=!inside && pexit->fTotals && std::abs(posLocal.z)<300.f && glm::length(posLocal)<=1000.f;
         if ((inside && eligible && !fTriggerInside) || (inside && !fInsideExit) || (!fInsideExit && nearExit && !fNearExit)) ppo=player;
         fInsideExit |= inside; fNearExit |= nearExit; fTriggerInside |= inside && eligible;
