@@ -347,6 +347,13 @@ static std::chrono::steady_clock::time_point s_audioRecoveryRetry{};
 static int s_effectAmbSerial = 0;
 static std::atomic<uint64_t> s_audioVoiceSerial{0};
 static constexpr std::size_t kSpuVoicesPerCore = 24;
+#if defined(CANE_MULTIPLAYER)
+// Many players' steps and canes would take the voices of the guards and machines around them.
+static constexpr std::size_t kEffectVoices = 64;
+EFFECTVOICECOUNT g_effectVoiceCount;
+#else
+static constexpr std::size_t kEffectVoices = kSpuVoicesPerCore;
+#endif
 static constexpr auto kVoiceRetirementFade = std::chrono::milliseconds(5);
 std::filesystem::path ExecutableDirectory();
 
@@ -3368,7 +3375,12 @@ static bool ReserveEffectHardwareVoice(int incomingPriority)
 			}
 		}
 	}
-	if (activeCount < kSpuVoicesPerCore)
+#if defined(CANE_MULTIPLAYER)
+	g_effectVoiceCount.most = std::max(g_effectVoiceCount.most, activeCount + 1);
+	if (activeCount >= kEffectVoices)
+		++g_effectVoiceCount.taken;
+#endif
+	if (activeCount < kEffectVoices)
 		return true;
 	if (!victimOwner || incomingPriority < victimOwner->voices[victimIndex].priority)
 		return false;

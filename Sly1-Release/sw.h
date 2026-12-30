@@ -22,7 +22,17 @@ constexpr int MAX_OXA = MAX_ROOT_OBJECTS;
 constexpr int AAOXF_COUNT = MAX_ROOT_OBJECTS * MAX_ROOT_OBJECTS;
 // Number of entries in the world's shared RIP slot heap.  All RIP subtypes
 // compete for these slots, matching SW::slotheapRip in the original engine.
+#if defined(CANE_MULTIPLAYER)
+// Bullets come out of the same slots: the dust of many players would leave none for the guards.
+constexpr size_t RIP_SLOT_COUNT = 1536;
+constexpr int RIPG_COUNT = 24;
+// The most that were in use at once, and how many an effect asked for in vain
+struct EFFECTCOUNT { size_t most = 0, lost = 0, groupsLost = 0; };
+extern EFFECTCOUNT g_effectCount;
+#else
 constexpr size_t RIP_SLOT_COUNT = 384;
+constexpr int RIPG_COUNT = 10;
+#endif
 class RipPool;
 
 struct LSM

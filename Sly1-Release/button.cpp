@@ -1377,6 +1377,25 @@ void UpdateVolbtn(VOLBTN* pvolbtn, float dt)
         {
             posWorld = static_cast<CM*>(ploPush)->pos;
             fHavePosition = true;
+#ifdef CANE_MULTIPLAYER
+            // A volume that waits for the camera takes the camera of whoever comes, not only the host's.
+            if (cane::coop::onlineEngineActive() && !cane::coop::onlineReplicaActive())
+            {
+                for (auto* avatar : cane::coop::livingAvatars(pvolbtn->psw))
+                {
+                    cane::coop::PlayerContext owner(avatar);
+                    glm::vec3 posCamera = g_pcm->pos;
+
+                    if ((pvolbtn->fSphere && glm::length(posCamera - pvolbtn->xf.posWorld) < pvolbtn->sRadiusSelf) ||
+                        (!pvolbtn->bspc.absp.empty() && PbspPointInBspQuick(&posCamera, pvolbtn->bspc.absp.data())))
+                    {
+                        posWorld = posCamera;
+                        ppoReached = avatar;
+                        break;
+                    }
+                }
+            }
+#endif
         }
         else if (FIsBasicDerivedFrom(ploPush, CID_PNT))
         {

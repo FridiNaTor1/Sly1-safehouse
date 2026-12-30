@@ -56,6 +56,9 @@ namespace
 	static_assert((RIP_SLOT_HEAD % RIP_SLOT_ALIGNMENT) == 0);
 }
 
+#if defined(CANE_MULTIPLAYER)
+EFFECTCOUNT g_effectCount;
+#endif
 class RipPool
 {
 	struct alignas(RIP_SLOT_ALIGNMENT) SlotStorage
@@ -100,6 +103,10 @@ public:
 
 	RIP* Allocate(RIPT ript)
 	{
+#if defined(CANE_MULTIPLAYER)
+		g_effectCount.most = std::max(g_effectCount.most, RIP_SLOT_COUNT - m_freeCount + (m_freeCount != 0));
+		g_effectCount.lost += m_freeCount == 0;
+#endif
 		if (m_freeCount == 0)
 			return nullptr;
 
@@ -346,7 +353,12 @@ RIPG* PripgNew(SW* psw, RIPGT ripgt)
 	RIPG* pripg = psw->pripgFree;
 
 	if (pripg == nullptr)
+	{
+#if defined(CANE_MULTIPLAYER)
+		++g_effectCount.groupsLost;
+#endif
 		return nullptr;
+	}
 
 	psw->pripgFree = pripg->pripgNext;
 

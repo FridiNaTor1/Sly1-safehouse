@@ -625,6 +625,11 @@ bool FMusicDropoutTraceEnabled();
 
 // Sound globals
 extern int s_hvagAmbient;
+#if defined(CANE_MULTIPLAYER)
+// How many effect voices sounded at once, and how many were taken from another sound
+struct EFFECTVOICECOUNT { std::size_t most = 0, taken = 0; };
+extern EFFECTVOICECOUNT g_effectVoiceCount;
+#endif
 extern IEXC g_iexcHyst;
 extern int s_sfxidLast;
 extern int g_fSneakyFeet;

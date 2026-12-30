@@ -19,7 +19,11 @@ precise gl_Position;
 
 #define MAX_LIGHTS 256
 #define MAX_SHADOWS 255
+#ifdef CANE_MULTIPLAYER
+#define MAX_OBJECT_SHADOWS 32   // (a party standing on one floor piece)
+#else
 #define MAX_OBJECT_SHADOWS 12
+#endif
 
 #define TRLK_Relight 0
 #define TRLK_Baked   1
@@ -263,10 +267,11 @@ layout(location = 4)  out MATERIAL material; // locations 4-6, one per member
 layout(location = 7)  flat out vec4  vProjectedVolumeColor;
 layout(location = 8)  flat out vec2  vDarkenAlpha;
 layout(location = 9)  flat out ivec4 vDrawFlags;
-layout(location = 10) flat out uvec3 vShadowList;
+layout(location = 10) flat out uvec4 vShadowList;
 layout(location = 11) out float fogIntensity;
 #ifdef CANE_MULTIPLAYER
 layout(location = 12) flat out vec4 vOutfitColor;
+layout(location = 13) flat out uvec4 vShadowListMore;
 #endif
 
 void ApplyWarp(inout vec4 vLocal, inout vec2 uvLocal);
@@ -393,7 +398,7 @@ void main()
     // in active-shadow order. Flagged candidates still need the per-vertex
     // test here; the first MAX_OBJECT_SHADOWS survivors are kept as before.
     int vShadowCount = 0;
-    uint shadowList[3] = uint[3](0u, 0u, 0u);
+    uint shadowList[8] = uint[8](0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
 
     if (draw.cshadow == SHADOW_CANDIDATES_ALL)
     {
@@ -420,7 +425,8 @@ void main()
     else if (draw.grfshadowTest == 0u)
     {
         vShadowCount = min(draw.cshadow, MAX_OBJECT_SHADOWS);
-        shadowList = uint[3](draw.ashadow[0].x, draw.ashadow[0].y, draw.ashadow[0].z);
+        for (int i = 0; i < 8; ++i)
+            shadowList[i] = draw.ashadow[i >> 2][i & 3];
     }
     else
     {
@@ -438,7 +444,10 @@ void main()
     }
 
     vDrawFlags = ivec4(rko, draw.fAlphaTest, draw.projectedVolumeFinalPass, vShadowCount);
-    vShadowList = uvec3(shadowList[0], shadowList[1], shadowList[2]);
+    vShadowList = uvec4(shadowList[0], shadowList[1], shadowList[2], shadowList[3]);
+#ifdef CANE_MULTIPLAYER
+    vShadowListMore = uvec4(shadowList[4], shadowList[5], shadowList[6], shadowList[7]);
+#endif
 
     if (swp.fogType != FOG_NONE)
         CalculateFog();
