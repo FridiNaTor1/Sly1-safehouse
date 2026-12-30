@@ -629,7 +629,7 @@ void DetonateBomb(BOMB* pbomb)
                 if (sdv > 0.0001f)
                 {
                     const float sw = sdv * 0.01f;
-                    glm::vec3 dw(GRandInRange(-sw, sw), GRandInRange(-sw, sw), GRandInRange(-sw, sw));
+                    glm::vec3 dw{GRandInRange(-sw, sw), GRandInRange(-sw, sw), GRandInRange(-sw, sw)}; // braces: every compiler draws in this order
 
                     ApplySoConstraintLocal(pso, &pso->constrTorque, &dw, &dw, nullptr);
 
@@ -720,10 +720,10 @@ void DetonateBomb(BOMB* pbomb)
             SetBrkpBrkps(pbrkp, BRKPS_Pending);
             pbrkp->pvtalo->pfnTranslateAloToPos(pbrkp, &pbomb->xf.posWorld);
 
-            const glm::vec3 velocityLocal(GRandInRange(0.0f, sv * 2.5f), GRandInRange(-sv, sv), GRandInRange(-sv, sv));
+            const glm::vec3 velocityLocal{GRandInRange(0.0f, sv * 2.5f), GRandInRange(-sv, sv), GRandInRange(-sv, sv)};
 
             glm::vec3 velocityWorld = pbomb->xf.matWorld * velocityLocal;
-            glm::vec3 angularVelocity(GRandInRange(-sw, sw), GRandInRange(-sw, sw), GRandInRange(-sw, sw));
+            glm::vec3 angularVelocity{GRandInRange(-sw, sw), GRandInRange(-sw, sw), GRandInRange(-sw, sw)};
 
             pbrkp->pvtalo->pfnSetAloVelocityVec(pbrkp, &velocityWorld);
             pbrkp->pvtalo->pfnSetAloAngularVelocityVec(pbrkp, &angularVelocity);

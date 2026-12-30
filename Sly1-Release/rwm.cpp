@@ -1069,7 +1069,7 @@ int FFireRwm(RWM* prwm, bool fAim)
         if (prwm->rwfi.lmSw.gMax > 0.0f)
         {
             const float angularSpeed = GRandInRange(prwm->rwfi.lmSw.gMin, prwm->rwfi.lmSw.gMax);
-            glm::vec3 angularVelocity(GRandInRange(-1.0f, 1.0f), GRandInRange(-1.0f, 1.0f), GRandInRange(-1.0f, 1.0f));
+            glm::vec3 angularVelocity{GRandInRange(-1.0f, 1.0f), GRandInRange(-1.0f, 1.0f), GRandInRange(-1.0f, 1.0f)}; // braces: every compiler draws in this order
             const float angularLength = glm::length(angularVelocity);
 
             if (angularLength < 0.0001f)
