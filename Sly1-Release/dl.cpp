@@ -1,4 +1,5 @@
 #include "dl.h"
+#include <stdexcept>
 
 void InitDl(DL *pdl, int ibDle)
 {
@@ -214,3 +215,33 @@ int CPvDl(DL* pdl)
 }
 
 DLI* s_pdliFirst = nullptr;
+
+// Legacy loops explicitly unlink on their ordinary exit. Exception unwinding
+// and early returns must also retire stack iterators before world teardown
+// removes sounds/actors and updates the registry's live iterator cursors.
+DLI::~DLI()
+{
+    auto** link=&s_pdliFirst;
+    while (*link && *link!=this) link=&(*link)->m_pdliNext;
+    if (*link==this) *link=m_pdliNext;
+}
+
+void CheckDlIteratorLifetime()
+{
+    auto* previous=s_pdliFirst;
+    {
+        DLI outer{};outer.m_pdliNext=previous;s_pdliFirst=&outer;
+        try {
+            DLI inner{};inner.m_pdliNext=s_pdliFirst;s_pdliFirst=&inner;
+            throw std::runtime_error("Synthetic callback failure");
+        } catch (const std::runtime_error&) {}
+        if(s_pdliFirst!=&outer) throw std::runtime_error("Exception retained a stack list iterator");
+        const auto early=[] { DLI iterator{};iterator.m_pdliNext=s_pdliFirst;s_pdliFirst=&iterator; };
+        early();
+        if(s_pdliFirst!=&outer) throw std::runtime_error("Early return retained a stack list iterator");
+        // Normal legacy unlinking remains valid and must not remove its parent.
+        { DLI inner{};inner.m_pdliNext=s_pdliFirst;s_pdliFirst=&inner;s_pdliFirst=inner.m_pdliNext; }
+        if(s_pdliFirst!=&outer) throw std::runtime_error("List iterator unlinked twice");
+    }
+    if(s_pdliFirst!=previous) throw std::runtime_error("List iterator lifetime changed its parent");
+}

@@ -1,4 +1,5 @@
 #include "eyes.h"
+#include "clock.h"
 
 std::shared_ptr<EYES> NewEyes()
 {
@@ -81,7 +82,7 @@ void UpdateEyes(EYES* peyes, float dt)
     }
     else if (eyess == EYESS_Open)
     {
-        if (g_clock.t - peyes->tEyess >= peyes->dtOpen)
+        if (ParticlePresentationTime() - peyes->tEyess >= peyes->dtOpen)
             eyess = EYESS_Closing;
     }
     else if (eyess == EYESS_Closed)
@@ -155,7 +156,7 @@ void SetEyesEyess(EYES* peyes, EYESS eyess)
     }
 
     peyes->eyess = eyess;
-    peyes->tEyess = g_clock.t;
+    peyes->tEyess = ParticlePresentationTime();
 }
 
 void DeleteEyes(EYES* peyes)

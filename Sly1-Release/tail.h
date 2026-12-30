@@ -50,6 +50,8 @@ int  GetTailSize();
 void CloneTail(TAIL* ptail, TAIL* ptailBase);
 void PostTailLoad(TAIL* ptail);
 void UpdateTailConstraints(TAIL* ptail);
+// Native tail mechanics with explicit clocks, for an isolated skeleton.
+void UpdateTailConstraintsAt(TAIL* ptail,float dt,float time);
 void MatchTailOtherObject(TAIL* ptail, ALO* paloOther);
 void DeleteTail(TAIL* ptail);
 

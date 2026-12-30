@@ -23,13 +23,14 @@ void UpdateBoost(BOOST* pboost, float dt)
 
 	glm::vec3 posCollect = pboost->xf.posWorld + s_dposBoostCollect;
 
-	SUV* apsuv[6]{};
-
-	int cpo = CploFindSwObjectsByClass(pboost->psw, 5, CID_SUV, 0, 6, (LO**)apsuv);
+    SUV* authored[32]{};
+    const int count=CploFindSwObjectsByClass(pboost->psw,5,CID_SUV,0,32,reinterpret_cast<LO**>(authored));
+    std::vector<SUV*> cars(authored,authored+count);
+    const int cpo=int(cars.size());
 
 	for (int ipo = 0; ipo < cpo; ipo++)
 	{
-		SUV* psuv = apsuv[ipo];
+		SUV* psuv = cars[ipo];
 
 		glm::vec3 dpos = psuv->xf.posWorld - posCollect;
 
@@ -42,7 +43,8 @@ void UpdateBoost(BOOST* pboost, float dt)
 		if (CsbiIntersectSphereBsp(&posCollect, 100.0f, psuv->bspc.cbspFull, psuv->bspc.absp.data(), nullptr, &psuv->geomWorld, 1, asbi) <= 0)
 			continue;
 
-		if (psuv == (SUV*)PpoCur())
+        bool owned=psuv==static_cast<SUV*>(PpoCur());
+        if (owned)
 			psuv->cBoost = std::min(psuv->cBoost + 1, 99);
 
 		glm::vec3 angularVelocity = psuv->xf.v * s_sBoostCollectAngularVelocity;

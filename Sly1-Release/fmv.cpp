@@ -24,6 +24,7 @@
 #include <thread>
 #include <vector>
 
+
 extern "C"
 {
 #include <libavcodec/avcodec.h>
@@ -357,7 +358,7 @@ namespace
         return false;
     }
 
-    bool PresentCutsceneFrame(GLuint texture, float videoAspect)
+    bool PresentCutsceneFrame(GLuint texture, float videoAspect, bool swap = true)
     {
         int framebufferWidth = 0;
         int framebufferHeight = 0;
@@ -428,7 +429,7 @@ namespace
         ShDrawMovieSkip();
         ShUpdateTouchContext();
 #endif
-        cane::gl::SwapBuffers(g_gl.window);
+        if (swap) cane::gl::SwapBuffers(g_gl.window);
         return true;
     }
 
@@ -848,7 +849,8 @@ void QueueCutscene(OID identityId)
         return;
     }
 
-    if (g_pgsCur != nullptr)
+    if (g_pgsCur != nullptr
+        )
         g_pgsCur->unlockedCutscenes |= 1U << info->cutsceneId;
 
     const int slot = s_aoidPending[0] == OID_Nil ? 0 :
@@ -909,6 +911,7 @@ bool FCutscenePlaying()
 {
     return s_cutscenePlaying.load(std::memory_order_acquire);
 }
+
 
 void ExecutePendingCutscenes()
 {

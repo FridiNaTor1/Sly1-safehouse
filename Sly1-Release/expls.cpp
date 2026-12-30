@@ -284,8 +284,9 @@ void CloneExpls(EXPLS* pexpls, EXPLS* pexplsBase)
 	pexpls->oidTouch = pexplsBase->oidTouch;
 	pexpls->dtDelay = pexplsBase->dtDelay;
 	pexpls->fGrouped = pexplsBase->fGrouped;
-	pexpls->pripg = pexplsBase->pripg;
-	pexpls->pblipg = pexplsBase->pblipg;
+	// Group membership and subscriptions belong to this explosion instance.
+	pexpls->pripg = nullptr;
+	pexpls->pblipg = nullptr;
 	pexpls->tExplodeNext = pexplsBase->tExplodeNext;
 	pexpls->fExplodeSiblings = pexplsBase->fExplodeSiblings;
 

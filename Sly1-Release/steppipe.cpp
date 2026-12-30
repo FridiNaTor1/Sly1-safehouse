@@ -51,7 +51,14 @@ void GetJtPipeGoalMat(JT* pjt, PIPE* ppipe, float s, glm::mat3* pmat)
     glm::vec3 vecCur(0.0f);
     glm::vec3 vecRotate(0.0f);
 
-    for (uint32_t i = 0;; ++i)
+    // An open curve can exhaust both search directions without finding an
+    // aligned tangent. The old unbounded loop then kept skipping out-of-range
+    // samples forever, freezing the listen server and every connected player.
+    // Search the authored extent once, with a bound for degenerate curves.
+    const float extent=std::max(std::abs(s-pcrv->mpicvs[0]),std::abs(sMax-s));
+    const auto attempts=uint32_t(std::clamp(std::ceil(extent/DS_JtPipeNormalSearch)*2.f+4.f,4.f,4096.f));
+    bool aligned=false;
+    for (uint32_t i = 0;i<attempts;++i)
     {
         float sSearch;
 
@@ -80,8 +87,15 @@ void GetJtPipeGoalMat(JT* pjt, PIPE* ppipe, float s, glm::mat3* pmat)
             vecCur = vecRotate;
 
         if (glm::dot(vecOrig, vecRotate) > -0.9f)
+        {
+            aligned=true;
             break;
     }
+    }
+
+    // Keep the local tangent when the authored reference points the opposite
+    // way along the complete pipe. It still defines a valid climbing frame.
+    if (!aligned) vecRotate=vecCur;
 
     glm::mat3 dmat(1.0f);
     BuildRotateVectorsMatrix(&vecOrig, &vecRotate, &dmat);
@@ -172,6 +186,7 @@ void UpdateJtActivePipe(JT* pjt, JOY* pjoy)
         pjt->vTarget = glm::vec3(0.0f);
         return;
     }
+
 
     glm::vec3 posTopLocal(0.0f);
     glm::vec3 posBottomLocal(0.0f);
@@ -416,6 +431,7 @@ void UpdateJtActivePipe(JT* pjt, JOY* pjoy)
             pjt->ablcl);
     }
 
+
     SetJtJts(pjt, JTS_Pipe, jtbsNext);
 }
 
@@ -498,9 +514,14 @@ void PlaceJtOnPipe(JT* pjt, PIPE* ppipe)
     constexpr int JTS_Pipe = 7;
     constexpr int JTBS_Pipe_Init = 23;
 
+    if (pjt == nullptr || ppipe == nullptr || !ppipe->pcrv)
+        return;
+
     if (pjt->ppipeCur != ppipe)
     {
-        if (pjt->jts == JTS_Pipe)
+        // A replicated Sly can carry the host's pipe state without its
+        // native attachment.
+        if (pjt->jts == JTS_Pipe && pjt->ppipeCur != nullptr)
         {
             HandleLoSpliceEvent(pjt->ppipeCur, 3, 0, nullptr);
             pjt->ppipeCur->pvtlo->pfnUnsubscribeLoObject(pjt->ppipeCur, pjt);

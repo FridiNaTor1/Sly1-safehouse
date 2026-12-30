@@ -244,6 +244,12 @@ void ProjectActPosition(ACT* pact)
 
 	pact->pvtact->pfnGetActPositionGoal(pact, 0.0f, &posGoal, &vGoal);
 
+    ProjectActPositionAt(pact,dt,t,posGoal,vGoal);
+}
+
+void ProjectActPositionAt(ACT* pact,float dt,float t,glm::vec3 posGoal,glm::vec3 vGoal)
+{
+    ALO* palo=pact->palo;
     switch (pact->ackPos)
     {
         case ACK_Spring:
@@ -421,6 +427,13 @@ void ProjectActRotation(ACT* pact)
     if (hasTwist && pact->pvtact->pfnGetActTwistGoal != nullptr)
         pact->pvtact->pfnGetActTwistGoal(pact, &radTwistGoal, &dradTwistGoal);
 
+    ProjectActRotationAt(pact,dt,t,matGoal,wGoal,hasTwist,radTwistGoal,dradTwistGoal);
+}
+
+void ProjectActRotationAt(ACT* pact,float dt,float t,glm::mat3 matGoal,glm::vec3 wGoal,
+                          bool hasTwist,float radTwistGoal,float dradTwistGoal)
+{
+    ALO* palo=pact->palo;
     switch (pact->ackRot)
     {
     case ACK_Spring:

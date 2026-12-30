@@ -1,6 +1,7 @@
 #include "decoy.h"
 #include "jt.h"
 #include "act.h"
+#include "playertarget.h"
 
 DECOY* NewDecoy()
 {
@@ -32,7 +33,8 @@ void CloneDecoy(DECOY* pdecoy, DECOY* pdecoyBase)
     CloneSo(pdecoy, pdecoyBase);
 
     pdecoy->cHitsRemaining = pdecoyBase->cHitsRemaining;
-    pdecoy->pxp = pdecoyBase->pxp;
+    // Contacts belong to the original physics instance.
+    pdecoy->pxp = nullptr;
     pdecoy->pexplDestroy = pdecoyBase->pexplDestroy;
 }
 
@@ -129,7 +131,8 @@ bool FAbsorbDecoyWkr(DECOY* pdecoy, WKR* pwkr)
     else
         psoSourceRoot = (SO*)psoSource->paloRoot;
 
-    DamageJtDecoy(pdecoy, reinterpret_cast<JT*>(ploSource), psoSourceRoot == g_pjt);
+    // A player (not only the scoped or host Sly) whacking a decoy dismisses it.
+    DamageJtDecoy(pdecoy, reinterpret_cast<JT*>(ploSource), FIsPlayerJt(psoSourceRoot));
 
     FreeSwXpList(pdecoy->psw, pdecoy->pxp);
     pdecoy->pxp = nullptr;

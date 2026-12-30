@@ -77,9 +77,10 @@ void CloneBlipg(BLIPG* pblipg, BLIPG* pblipgBase)
         pblipg->aiframeTexture[i] = pblipgBase->aiframeTexture[i];
     pblipg->blipok = pblipgBase->blipok;
     pblipg->rSFlying = pblipgBase->rSFlying;
-    pblipg->cblipe = pblipgBase->cblipe;
-    pblipg->dlBlip = pblipgBase->dlBlip;
-    pblipg->dleBlipg = pblipgBase->dleBlipg;
+    // Live particles and world-list links belong to their original group.
+    // InitBlipg/PloNew already registered the new group's own world links.
+    pblipg->cblipe = 0;
+    InitDl(&pblipg->dlBlip, offsetof(BLIP, dle));
 }
 
 void OnBlipgAdd(BLIPG* pblipg)
@@ -279,7 +280,11 @@ void UpdateBlipg(BLIPG* pblipg, float dt)
 
     GRFZON objZoneMask = pblipg->pshd->grfzon;
 
-    bool inCameraZone = (objZoneMask & 0x10000000u) || ((g_pcm->grfzon & objZoneMask) == g_pcm->grfzon);
+    // Without a native visibility map, the camera exposes every zone. The
+    // retained resource shaders still describe their donor level's zones;
+    // rejecting that mask would retire imported-map particles at birth.
+    const bool inCameraZone = !pblipg->psw->pvismap || (objZoneMask & 0x10000000u) ||
+        ((g_pcm->grfzon & objZoneMask) == g_pcm->grfzon);
 
     if (!inCameraZone)
     {
@@ -330,7 +335,7 @@ void ProjectBlipgTransformAccel(BLIPG* pblipg, float dt)
             const BLIPP& posOld = blipfOld.ablipp[iblipe];
             const BLIPV& vOld = blipfOld.ablipv[iblipe];
 
-            if (vOld.tDestroy <= g_clock.t)
+            if (vOld.tDestroy <= ParticlePresentationTime())
                 continue;
 
             glm::vec3 velocity = glm::vec3(mat4Dv * glm::vec4(vOld.x, vOld.y, vOld.z, 1.0f));
@@ -407,7 +412,7 @@ void ProjectBlipgTransform(BLIPG* pblipg, float dt, int fForce)
             const BLIPP& posOld = blipfOld.ablipp[iblipe];
             const BLIPV& vOld = blipfOld.ablipv[iblipe];
 
-            if (vOld.tDestroy <= g_clock.t)
+            if (vOld.tDestroy <= ParticlePresentationTime())
                 continue;
 
             BLIPP& posNew = blipfNew.ablipp[cblipeNew];
@@ -421,7 +426,7 @@ void ProjectBlipgTransform(BLIPG* pblipg, float dt, int fForce)
                 pos += velocity * dt;
             else if (pblipg->blipmk == BLIPMK_Spline && pblip->pblipsp != nullptr)
             {
-                const float dtRemaining = vOld.tDestroy - g_clock.t;
+                const float dtRemaining = vOld.tDestroy - ParticlePresentationTime();
                 const float dtStep = std::min(dtRemaining, dt);
                 BLIPSX& spline = pblip->pblipsp->ablipsx[iblipe];
                 glm::vec3 posResult;
@@ -592,12 +597,13 @@ void RenderBlipgSelf(BLIPG* pblipg, CM* pcm, RO* pro)
 
     const float alpha = pro != nullptr ? pro->uAlpha : 1.0f;
 
-    auto submit = [pblipg, alpha](const glm::mat4& model, float instanceAlpha = 1.0f)
+    auto submit = [pblipg, alpha](const glm::mat4& model, float instanceAlpha = 1.0f, EMITTER* source = nullptr)
     {
         RPL rpl{};
         rpl.rp = RP_Blip;
         rpl.z = 0.0f;
         rpl.pblipg = pblipg;
+        rpl.presentationEmitter = source ? source : pblipg->pemitter;
         rpl.ro.model = model;
         rpl.ro.uAlpha = alpha * instanceAlpha;
         SubmitRpl(&rpl);
@@ -633,7 +639,7 @@ void RenderBlipgSelf(BLIPG* pblipg, CM* pcm, RO* pro)
             return "mrd";
         }
 
-        submit(model, mrdAlpha);
+        submit(model, mrdAlpha, pgroup);
         return "submitted";
     };
 

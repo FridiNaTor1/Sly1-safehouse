@@ -709,6 +709,7 @@ void AllocateLightBlkList()
 		++idx;
 	}
 
+	// Native rendering consumes the same live packets without desktop SSBOs.
 	// ------------------------------------------------------------
 	// Main light SSBO
 	// ------------------------------------------------------------
@@ -891,7 +892,9 @@ void PrepareSwLights(SW *psw, CM *pcm)
 
 void UpdateTvLightGpu(LIGHT* plight, int iTvLight)
 {
-	if (plight == nullptr || g_tvLightSsbo == 0 || iTvLight < 0 || iTvLight >= 2)
+	if (plight == nullptr || iTvLight < 0 || iTvLight >= 2
+		|| g_tvLightSsbo == 0
+	)
 		return;
 
 	LIGHTBLK blk;

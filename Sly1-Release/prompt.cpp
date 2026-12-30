@@ -2113,6 +2113,7 @@ void ExecutePrompt(PROMPT* pprompt, int direction)
                 rebuildPromptKeepingSelection();
                 return;
 
+
 				case RESPK_CutsceneSkipControls:
 #if defined(CANE_SAFEHOUSE)
 				ShSettingsMutable().system.instantSkipCutscenes = ShSettings().system.instantSkipCutscenes == 0;

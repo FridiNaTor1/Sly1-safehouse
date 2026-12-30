@@ -3,6 +3,9 @@
 #include "binoc.h"
 #include "speaker.h"
 #include "render.h"
+#include "clone.h"
+#include "eyes.h"
+#include "sm.h"
 
 struct TVGLCACHE
 {
@@ -17,6 +20,58 @@ struct TVGLCACHE
 };
 
 static TVGLCACHE s_tvGl;
+// Authored siblings can share an OID (Sly's two pupils both use 2194).
+// Keep the clone's exact object correspondence, rather than matching names
+// again while following the replicated speaker pose.
+using TvSpeakerMotion = std::vector<std::pair<ALO*, ALO*>>;
+static std::map<TV*, std::map<SPEAKER*, TvSpeakerMotion>> s_tvSpeakerMotion;
+
+static void StartTvPoseCycles(SPEAKER* source, const TvSpeakerMotion& motion)
+{
+    // Some portrait blink clocks are installed by authored script callbacks,
+    // which replicas must never execute. Recreate only self-running, pose-only
+    // cycles using immutable definitions from this speaker's resource scope.
+    // Body motion, dialogue lipsync and gameplay state machines are excluded.
+    for(const auto& object:allWorldObjs) {
+        if(!FIsBasicDerivedFrom(object.get(),CID_SM)) continue;
+        auto* sm=static_cast<SM*>(object.get());
+        if(sm->psw!=source->psw || sm->asms.empty() || sm->asmt.empty()) continue;
+        if(std::any_of(sm->asms.begin(),sm->asms.end(),[&](const SMS& state) {
+            return state.ismsNext<0 || size_t(state.ismsNext)>=sm->asms.size();
+        })) continue;
+        ALO* original=nullptr;ALO* draw=nullptr;
+        bool poseOnly=true;
+        for(const auto& transition:sm->asmt) {
+            // A closed-expression controller can have an idle self-loop too,
+            // but its other transitions require an explicit authored goal.
+            // Starting that whole controller alongside the blink cycle pins
+            // the same eyelid pose. Only automatic successor transitions may
+            // be recreated without receiving such an expression command.
+            if(transition.ismsFrom<0 || size_t(transition.ismsFrom)>=sm->asms.size() ||
+                sm->asms[transition.ismsFrom].ismsNext!=transition.ismsTo) {
+                poseOnly=false;break;
+            }
+            auto* clip=transition.paseg;
+            if(!transition.fAseg || !clip || clip->cchn!=1 || clip->pchnStrip ||
+                !clip->aeaApply.empty() || !clip->aeaFrame.empty() || !clip->aeaRetract.empty()) {
+                poseOnly=false;break;
+            }
+            const auto& channel=clip->achn.front();
+            if(channel.pacp || channel.pacr || channel.pacs || channel.pacgTwist ||
+                std::none_of(channel.apacgPose.begin(),channel.apacgPose.end(),[](const auto& pose){return bool(pose);})) {
+                poseOnly=false;break;
+            }
+            const auto found=std::find_if(motion.begin(),motion.end(),[&](const auto& pair) {
+                return FMatchesLoName(pair.first,OID(clip->oidRoot)) && FMatchesLoName(pair.first,channel.oid);
+            });
+            if(found==motion.end() || (original && original!=found->first)) {poseOnly=false;break;}
+            original=found->first;draw=found->second;
+        }
+        if(poseOnly && draw && draw->presentationOnly &&
+            PloFindSwObject(source->psw,260,OID(sm->oid),original)==sm && !PsmaFindSm(sm,draw))
+            PsmaApplySm(sm,draw,sm->asms.front().oid,1);
+    }
+}
 
 static float TvUiScale()
 {
@@ -285,6 +340,10 @@ void OnTvReset(TV* ptv)
     ptv->tvgs = TVGS_Closed;
     ptv->pspeakerDraw = nullptr;
     ptv->pspeaker = nullptr;
+    ptv->speakerPresentation = ptv->drawPresentation = ptv->followSpeakerMotion = false;
+    ptv->presentationSource = nullptr;
+    ptv->presentationSpeakers.clear();
+    s_tvSpeakerMotion.erase(ptv);
 }
 
 void SetTvBlots(TV* ptv, BLOTS blots)
@@ -341,35 +400,74 @@ void SetTvTvgs(TV* ptv, TVGS tvgs)
     ptv->tTvgs = g_clock.tReal;
 }
 
-void SetTvReplace(TV* ptv, ALO* paloReplace)
+static void SetTvReplaceInternal(TV* ptv, ALO* paloReplace, bool presentation)
 {
-    if (ptv->paloReplace != nullptr)
+    if (ptv->paloReplace != nullptr && !ptv->replacementPresentation)
         ptv->paloReplace->fHidden = 0;
 
     ptv->paloReplace = paloReplace;
+    ptv->replacementPresentation = presentation;
 
-    if (paloReplace != nullptr)
+    if (paloReplace != nullptr && !presentation)
         paloReplace->fHidden = 1;
 }
+
+void SetTvReplace(TV* ptv, ALO* paloReplace) { SetTvReplaceInternal(ptv, paloReplace, false); }
+void SetTvReplacePresentation(TV* ptv, ALO* paloReplace) { SetTvReplaceInternal(ptv, paloReplace, true); }
 
 void AcceptTvSpeaker(TV* ptv)
 {
     SPEAKER* pspeakerDraw = ptv->pspeakerDraw;
 
-    if (ptv->pspeaker == pspeakerDraw)
+    if ((ptv->drawPresentation ? ptv->presentationSource : pspeakerDraw) == ptv->pspeaker &&
+        ptv->drawPresentation == ptv->speakerPresentation)
         return;
 
     // In confrontation mode the draw speaker can be the same world object that
     // paloReplace temporarily hides.  The original game leaves that object in
     // the world here; SetTvReplace(nullptr) unhides it immediately afterward.
-    if (pspeakerDraw != nullptr && (g_binoc.binocs != BINOCS_Confront || pspeakerDraw != ptv->paloReplace))
+    if (pspeakerDraw != nullptr && !ptv->drawPresentation &&
+        (g_binoc.binocs != BINOCS_Confront || pspeakerDraw != ptv->paloReplace))
         pspeakerDraw->pvtlo->pfnRemoveLo(pspeakerDraw);
 
     pspeakerDraw = ptv->pspeaker;
     ptv->pspeakerDraw = pspeakerDraw;
+    ptv->drawPresentation = ptv->speakerPresentation;
+    ptv->presentationSource = nullptr;
 
     if (pspeakerDraw == nullptr)
         return;
+
+    if (ptv->drawPresentation) {
+        ptv->presentationSource = pspeakerDraw;
+        auto& clone = ptv->presentationSpeakers[pspeakerDraw];
+        if (!clone) {
+            LoCloneScope scope(true);
+            clone = static_cast<SPEAKER*>(PloCloneLo(pspeakerDraw,pspeakerDraw->psw,nullptr));
+            scope.Finish();
+            auto& motion=s_tvSpeakerMotion[ptv][pspeakerDraw];
+            const auto bind=[&](auto&& self,ALO* source)->void {
+                if (auto* target=scope.Find(source))
+                    motion.emplace_back(source,static_cast<ALO*>(target));
+                for (auto* child=source->dlChild.ploFirst;child;child=child->dleChild.ploNext)
+                    if (FIsBasicDerivedFrom(child,CID_ALO)) self(self,static_cast<ALO*>(child));
+            };
+            bind(bind,pspeakerDraw);
+            clone->pvtlo->pfnPostLoLoad(clone);
+            // Idle definitions can live above the authored speaker in its
+            // proxy hierarchy. That parent is deliberately absent from the
+            // private draw model, so its post-load lookup may find no SM.
+            // Share the source's definition, never its live SMA/controller.
+            if(!clone->psmaIdle && pspeakerDraw->psmIdle) {
+                clone->psmIdle=pspeakerDraw->psmIdle;
+                clone->psmaIdle=PsmaApplySm(clone->psmIdle,clone,OID_Nil,1);
+            }
+            StartTvPoseCycles(pspeakerDraw,motion);
+            clone->fHidden = 1;
+        }
+        ptv->pspeakerDraw = clone;
+        return;
+    }
 
     pspeakerDraw->pvtlo->pfnAddLo(pspeakerDraw);
 
@@ -382,6 +480,53 @@ void AcceptTvSpeaker(TV* ptv)
 void UpdateTv(TV* ptv)
 {
     UpdateBlot(ptv);
+    if (ptv->drawPresentation && ptv->pspeakerDraw && ptv->blots!=BLOTS_Hidden) {
+        auto* speaker=ptv->pspeakerDraw;
+        // Advance only this TV's private animations; no replicated actor or
+        // authoritative world callback participates in portrait presentation.
+        for (auto* animation=speaker->psw->dlAsega.pasegaFirst; animation;) {
+            auto* next=animation->dleSw.pasegaNext;
+            if (animation->paloRoot && (animation->paloRoot==speaker ||
+                FFindLoParent(animation->paloRoot,speaker))) UpdateAsega(animation,g_clock.dt);
+            animation=next;
+        }
+        const auto project=[&](auto&& self,ALO* actor)->void {
+            UpdateGlobset(&actor->globset,actor,g_clock.dt);
+            if (actor->pvtalo->pfnProjectAloTransform)
+                actor->pvtalo->pfnProjectAloTransform(actor,g_clock.dt,0);
+            for (auto* child=actor->dlChild.ploFirst;child;child=child->dleChild.ploNext)
+                if (FIsBasicDerivedFrom(child,CID_ALO)) self(self,static_cast<ALO*>(child));
+        };
+        project(project,speaker);
+        if (ptv->followSpeakerMotion && ptv->presentationSource && FIsLoInWorld(ptv->presentationSource)) {
+            // Facial weights alone omit the authored nods, turns and body
+            // gestures. Copy the interpolated source's complete local pose
+            // into this private TV hierarchy, without running host callbacks.
+            const auto speakers=s_tvSpeakerMotion.find(ptv);
+            if (speakers!=s_tvSpeakerMotion.end()) {
+              const auto motion=speakers->second.find(ptv->presentationSource);
+              if (motion!=speakers->second.end()) for (const auto& [source,draw]:motion->second) {
+                draw->xf.pos=source->xf.pos;draw->xf.mat=source->xf.mat;
+                // Portrait copies own their blink phase, but inherit authored
+                // expression changes from the replicated speaker.
+                for(size_t slot=0;slot<std::min(source->globset.apsaa.size(),draw->globset.apsaa.size());++slot) {
+                    auto* from=source->globset.apsaa[slot];auto* to=draw->globset.apsaa[slot];
+                    if(from && to && from->saak==SAAK_Eyes && to->saak==SAAK_Eyes) {
+                        const float closed=static_cast<EYES*>(from)->uClosed;
+                        if(static_cast<EYES*>(to)->uClosed!=closed) SetEyesClosed(static_cast<EYES*>(to),closed);
+                    }
+                }
+                if (draw->globset.agPoses.size()==source->globset.agPoses.size())
+                    for(size_t pose=0;pose<draw->globset.agPoses.size();++pose)
+                        // Lip-sync and eyelid/expression combos have private
+                        // controllers. A world pose must not overwrite them.
+                        if(pose>=draw->apactPose.size() || !draw->apactPose[pose])
+                            draw->globset.agPoses[pose]=source->globset.agPoses[pose];
+              }
+            }
+        }
+        UpdateAloXfWorldHierarchy(speaker);
+    }
 
     BLOTS blots = ptv->blots;
     TVGS tvgs = ptv->tvgs;
@@ -498,6 +643,7 @@ void UpdateTv(TV* ptv)
 
 void RenderTv(TV* ptv)
 {
+    if (!ptv->pspeakerDraw) return;
     if (g_binoc.binocs == BINOCS_Confront)
     {
         if (ptv->tvs != TVS_Talk)
@@ -623,13 +769,19 @@ void RenderTv(TV* ptv)
         //SubmitRpl(&rplPre);
     }
 
+    {
+        const auto hidden = pspeaker->fHidden;
+        auto* previousContext = g_ptvRenderContext;
+        struct RestorePortrait {
+            SPEAKER* speaker; TV* context; unsigned hidden;
+            ~RestorePortrait() { speaker->fHidden = hidden; g_ptvRenderContext = context; }
+        } restore{pspeaker, previousContext, ptv->drawPresentation ? hidden : 1};
     pspeaker->fHidden = 0;
-
+        if (ptv->drawPresentation && g_binoc.binocs != BINOCS_Confront) g_ptvRenderContext = ptv;
     ro.uAlpha = 1.0f;
     ro.uAlphaCelBorder = 1.0f;
     pspeaker->pvtalo->pfnRenderAloAll(pspeaker, g_pcm, &ro);
-
-    pspeaker->fHidden = 1;
+    }
 
 	if (g_binoc.binocs == BINOCS_Confront)
         return;
@@ -657,6 +809,18 @@ static float s_radTvFovSaved = 0.0f;
 static float s_radTvFovTargetSaved = 0.0f;
 static float s_svTvFovSaved = 0.0f;
 TV* g_ptvDrawContext = nullptr;
+TV* g_ptvRenderContext = nullptr;
+
+void RouteTvPresentationPacket(RPL* packet, TV* tv)
+{
+    if (!tv || !tv->drawPresentation || g_binoc.binocs == BINOCS_Confront)
+        return;
+    packet->presentationTv = tv;
+    packet->rp = RP_BlotContext;
+    packet->fTransluscentSort = 0;
+    packet->ro.trlk = TRLK_Quick;
+    packet->ro.fDynamicLight = 0;
+}
 
 static void RestoreTvContextState(bool clearStencil)
 {
@@ -957,15 +1121,21 @@ void SetTvTvs(TV* ptv, TVS tvs)
     }
 }
 
-void SetTvSpeaker(TV* ptv, SPEAKER* pspeaker)
+static void SetTvSpeakerInternal(TV* ptv, SPEAKER* pspeaker, bool presentation)
 {
-    if (pspeaker == ptv->pspeaker)
+    if (pspeaker == ptv->pspeaker && ptv->speakerPresentation == presentation)
         return;
+    if (pspeaker == nullptr && ptv->pspeaker == nullptr && ptv->pspeakerDraw == nullptr)
+    {
+        ptv->speakerPresentation = ptv->drawPresentation = presentation;
+        return;
+    }
 
     if (ptv->pspeaker == nullptr)
         g_binoc.pvtblot->pfnSetBlotAchzDraw(&g_binoc, nullptr);
 
     ptv->pspeaker = pspeaker;
+    ptv->speakerPresentation = presentation;
 
     if (g_binoc.binocs == BINOCS_Confront)
     {
@@ -987,6 +1157,12 @@ void SetTvSpeaker(TV* ptv, SPEAKER* pspeaker)
     }
     else if (ptv->tvgs > static_cast<TVGS>(-1) && ptv->tvgs < static_cast<TVGS>(2))
         SetTvTvgs(ptv, static_cast<TVGS>(2));
+}
+void SetTvSpeaker(TV* ptv, SPEAKER* pspeaker) { SetTvSpeakerInternal(ptv, pspeaker, false); }
+void SetTvSpeakerPresentation(TV* ptv, SPEAKER* pspeaker) {
+    SetTvSpeakerInternal(ptv, pspeaker, true);
+    // Bind the private speaker before the next DEK_Talk cue applies lip-sync.
+    if (pspeaker) AcceptTvSpeaker(ptv);
 }
 void DrawTvArea(TV* ptv)
 {

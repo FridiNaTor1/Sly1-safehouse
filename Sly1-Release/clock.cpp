@@ -5,6 +5,11 @@
 #include <chrono>
 #include <cstdlib>
 
+float ParticlePresentationTime()
+{
+    return g_clock.t;
+}
+
 void StartupClock()
 {
     // Initialize the last raw tick count using atomic Count

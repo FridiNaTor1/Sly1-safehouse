@@ -2,6 +2,7 @@
 #include "jt.h"
 #include "expl.h"
 #include "Input.h"
+#include "hide.h"
 
 DART* NewDart()
 {
@@ -158,9 +159,12 @@ void UpdateDart(DART* pdart, float dt)
         break;
 
         case DARTS_Stuck:
-        if (g_clock.t - pdart->tDarts > pdart->dtMaxStuck && (g_pjt == nullptr || pdart->paloParent != (ALO*)g_pjt->phbsk)) 
+        {
+        bool protectedBarrel=g_pjt && pdart->paloParent==(ALO*)g_pjt->phbsk;
+        if (g_clock.t - pdart->tDarts > pdart->dtMaxStuck && !protectedBarrel)
             SetDartDarts(pdart, DARTS_Fading);
         break;
+        }
 
         default:
         break;
@@ -210,7 +214,8 @@ void UpdateDartAirborne(DART* pdart, float dt)
     SO* psoTouch = PsoFirstSoTouching((SO*)pdart);
 
     if (psoTouch == nullptr) {
-        if (g_pjt != nullptr && g_pjt->jts == JTS_Zap) {
+        auto* targetSly=g_pjt;
+        if (targetSly != nullptr && targetSly->jts == JTS_Zap) {
             return;
         }
 
@@ -234,7 +239,8 @@ void UpdateDartAirborne(DART* pdart, float dt)
 
     bool fImpact = true;
 
-    if (psoTouch == (SO*)g_pjt && (g_pjt->jts != JTS_Hide || g_pjt->jthk != JTHK_Basket)) {
+    bool playerTouch=psoTouch==(SO*)g_pjt;
+    if (playerTouch && (g_pjt->jts != JTS_Hide || g_pjt->jthk != JTHK_Basket)) {
         ZPR zpr{};
 
         InitZpr(&zpr, ZPK_Blunt, (LO*)pdart);

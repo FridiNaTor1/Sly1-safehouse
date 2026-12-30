@@ -23,7 +23,8 @@ void UpdateCall(CALL* pcall)
 {
     UpdateBlot(pcall);
 
-    const bool fDialogAvailable = pcall->pdialogTriggered != nullptr;
+    const bool fDialogAvailable =
+        pcall->pdialogTriggered != nullptr;
     const bool fPlayerCanCall = g_pjt == nullptr || g_pjt->jts != 6;
     const bool fUiCanShowCall = g_ui.uis == UIS_Playing && g_ui.cpblotActive < 2;
 

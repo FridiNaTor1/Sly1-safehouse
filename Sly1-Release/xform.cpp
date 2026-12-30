@@ -196,13 +196,13 @@ WARP* PwarpFromOid(OID oid, OID oidContext)
 		LO* ploContext = PloFindSwObject(g_psw, 257, oidContext, nullptr);
 		WARP* pwarp = static_cast<WARP*>(PloFindSwObject(g_psw, 257, oid, ploContext));
 
-		if (pwarp != nullptr)
+		if (pwarp != nullptr && FIsBasicDerivedFrom(pwarp,CID_WARP))
 			return pwarp;
 	}
 
 	WARP* apwarp[64]{};
 	int cpwarp = CploFindSwObjectsByClass(
-		g_psw, 517, CID_WARP, nullptr, 256, reinterpret_cast<LO**>(apwarp));
+		g_psw, 517, CID_WARP, nullptr, 64, reinterpret_cast<LO**>(apwarp));
 	cpwarp = std::min(cpwarp, 64);
 
 	if (oid != OID_Nil)
@@ -688,6 +688,7 @@ void SetExitExits(EXIT* pexit, EXITS exits)
 	pexit->tExits = g_clock.t;
 }
 
+
 void TriggerDefaultExit(int fInhibitAsegs, WIPEK wipek)
 {
 	if (g_pgsCur == nullptr)
@@ -850,6 +851,16 @@ void WipeExit(EXIT* pexit)
 	ActivateWipe(&g_wipe, &trans, pexit->wipek);
 }
 
+bool FExitTotalsNear(EXIT* exit, PO* viewer, bool totalsEnabled, float* distanceSquared)
+{
+    if (!exit || !viewer || !totalsEnabled || exit->atbsp.empty()) return false;
+    glm::vec3 local{};
+    ConvertAloPos(nullptr,exit,&viewer->xf.posWorld,&local);
+    const float distance=glm::dot(local,local);
+    if(distanceSquared)*distanceSquared=distance;
+    return !FCheckTbspPoint(exit->atbsp.data(),&local) && std::abs(local.z)<300.f && distance<=1000000.f;
+}
+
 void UpdateExit(EXIT* pexit, float dt)
 {
 	UpdateAlo(pexit, dt);
@@ -865,7 +876,8 @@ void UpdateExit(EXIT* pexit, float dt)
 		return;
 	}
 
-	if (pexit->exits == EXITS_Totals && !g_wmc.fActive)
+	if (pexit->exits == EXITS_Totals && !g_wmc.fActive
+        )
 	{
 		const bool fCanShowTotals =
 			!g_prompt.fActive &&
@@ -894,15 +906,22 @@ void UpdateExit(EXIT* pexit, float dt)
 		return;
 
 	PO* ppo = PpoCur();
-
-	if (!ppo)
-		return;
-
+    // fTriggerInside: an avatar inside may also leave through the exit. Any
+    // avatar inside keeps the exit blocked, so a teammate that has not landed
+    // yet (onlineExitEligible) holds it blocked instead of leaving.
+    bool fInsideExit=false, fNearExit=false, fTriggerInside=false;
+    auto examine=[&](PO* player,bool eligible) {
+        if (!player) return;
+        if (!ppo) ppo=player;
 	glm::vec3 posLocal{};
-	ConvertAloPos(nullptr, pexit, &ppo->xf.posWorld, &posLocal);
-
-	const bool fInsideExit = FCheckTbspPoint(pexit->atbsp.data(), &posLocal);
-	const bool fNearExit = !fInsideExit && pexit->fTotals && std::abs(posLocal.z) < 300.0f && glm::length(posLocal) <= 1000.0f;
+        ConvertAloPos(nullptr, pexit, &player->xf.posWorld, &posLocal);
+        const bool inside=FCheckTbspPoint(pexit->atbsp.data(), &posLocal);
+        const bool nearExit=!inside && pexit->fTotals && std::abs(posLocal.z)<300.f && glm::length(posLocal)<=1000.f;
+        if ((inside && eligible && !fTriggerInside) || (inside && !fInsideExit) || (!fInsideExit && nearExit && !fNearExit)) ppo=player;
+        fInsideExit |= inside; fNearExit |= nearExit; fTriggerInside |= inside && eligible;
+    };
+        examine(ppo,true);
+    if (!ppo) return;
 
 	switch (pexit->exits)
 	{
@@ -932,7 +951,8 @@ void UpdateExit(EXIT* pexit, float dt)
 		{
 			if (fInsideExit)
 			{
-				TriggerExit(pexit);
+				if (fTriggerInside) TriggerExit(pexit);
+				else SetExitExits(pexit, EXITS_Blocked);
 				break;
 			}
 
@@ -949,7 +969,8 @@ void UpdateExit(EXIT* pexit, float dt)
 		{
 			if (fInsideExit)
 			{
-				TriggerExit(pexit);
+				if (fTriggerInside) TriggerExit(pexit);
+				else SetExitExits(pexit, EXITS_Blocked);
 				break;
 			}
 
@@ -1035,7 +1056,9 @@ void CloneCamera(CAMERA* pcamera, CAMERA* pcameraBase)
 	pcamera->posEye = pcameraBase->posEye;
 	pcamera->vecView = pcameraBase->vecView;
 	pcamera->vecUp = pcameraBase->vecUp;
-	pcamera->fSetCplcy = pcameraBase->fSetCplcy;
+    // A clone has no installed policy, even when its source is enabled.
+    pcamera->fSetCplcy = 0;
+    pcamera->policyCamera = nullptr;
 }
 
 void PostCameraLoad(CAMERA* pcamera)
@@ -1058,20 +1081,21 @@ void PostCameraLoad(CAMERA* pcamera)
 
 void EnableCamera(CAMERA* pcamera)
 {
-	if (!pcamera->fSetCplcy) 
-	{
+    if(pcamera->policyCamera && pcamera->policyCamera!=g_pcm)
+        RevokeCmPolicy(pcamera->policyCamera,11,CPP_Animated,&pcamera->policyCamera->cpaseg,nullptr,pcamera);
+    // The controller can have been reset since the last enable. Its actual
+    // binding is authoritative; the object's legacy flag is only a mirror.
 		SetCmPolicy(g_pcm, CPP_Animated, &g_pcm->cpaseg, nullptr, pcamera);
+    pcamera->policyCamera=g_pcm;
 		pcamera->fSetCplcy = true;
-	}
 }
 
 void DisableCamera(CAMERA* pcamera)
 {
-	if (pcamera->fSetCplcy) 
-	{
-		RevokeCmPolicy(g_pcm, 11, CPP_Animated, &g_pcm->cpaseg, nullptr, pcamera);
+    auto* controller=pcamera->policyCamera ? pcamera->policyCamera : g_pcm;
+    if(controller) RevokeCmPolicy(controller,11,CPP_Animated,&controller->cpaseg,nullptr,pcamera);
+    pcamera->policyCamera=nullptr;
 		pcamera->fSetCplcy = false;
-	}
 }
 
 void DeleteCamera(CAMERA *pcamera)

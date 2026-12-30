@@ -82,7 +82,8 @@ void CloneMissile(MISSILE* pmissile, MISSILE* pmissileBase)
 	pmissile->paloTarget = pmissileBase->paloTarget;
 	pmissile->posTargetLocal = pmissileBase->posTargetLocal;
 	pmissile->pasegFire = pmissileBase->pasegFire;
-	pmissile->pasegaCur = pmissileBase->pasegaCur;
+	// The firing definition is shared; its live channels belong to one missile.
+	pmissile->pasegaCur = nullptr;
 	pmissile->fFollowTrajectory = pmissileBase->fFollowTrajectory;
 	pmissile->coidIgnore = pmissileBase->coidIgnore;
 

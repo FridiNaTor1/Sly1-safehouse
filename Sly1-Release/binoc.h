@@ -72,6 +72,9 @@ struct BINOC : public BLOT
     BINOCS binocs;
     float tBinocs;
     float tAchzSet;
+    // Negative uses the legacy game clock. Shared online dialogue supplies
+    // current line age explicitly, including late joins and exact pause holds.
+    double presentationTextAge = -1;
     int cichLR;
     int aichLR[32];
     float svch;
@@ -143,6 +146,7 @@ void UpdateBinocActive(BINOC* pbinoc, JOY* pjoy);
 void OnBinocActive(BINOC* pbinoc, int fActive);
 void OnBinocReset(BINOC* pbinoc);
 void SetBinocAchzDraw(BINOC* pbinoc, char* pchz);
+double BinocTextAge(const BINOC* pbinoc);
 int  FDoneBinocAchz(BINOC* pbinoc);
 void SetBinocLookat(BINOC* pbinoc, ALO* paloLookat);
 void SetBinocZoom(BINOC* pbinoc, float zoomPercent);

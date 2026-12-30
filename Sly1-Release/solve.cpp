@@ -69,6 +69,7 @@ void SolveSwGroup(SW* psw, int cpsoRoot, SO** apsoRoot, int cpxp, XP** apxp, flo
         return;
     }
 
+
     const bool fPivot = (grfsg & GRFSG_Pivot) != 0;
 
     std::vector<int> acpso(cpsoRoot, 0);
@@ -210,6 +211,7 @@ cleanup:
             aapsoStorage[i][j]->ipsoRoot = -1;
         }
     }
+
 
     if (!fPivot && (grfsg & GRFSG_Impact) != 0) {
         for (int i = 0; i < cpxp; ++i) {
@@ -493,7 +495,8 @@ void SolveSw(SW* psw, float dt, GRFSG grfsg)
             const bool fIsSo = palo->pvtalo != nullptr && (palo->pvtalo->grfcid & 2U) != 0;
             const bool fProject = !fIsSo || static_cast<SO*>(palo)->fLockedAll;
 
-            if (fProject && palo->cframeStatic < 2)
+            if (fProject && palo->cframeStatic < 2
+                )
                 palo->pvtalo->pfnProjectAloTransform(palo, g_clock.dt, 0);
 
             palo = dliBusy.m_ppv != nullptr ? static_cast<ALO*>(*dliBusy.m_ppv) : nullptr;

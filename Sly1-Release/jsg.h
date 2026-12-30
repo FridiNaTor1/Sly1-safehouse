@@ -106,6 +106,7 @@ class JSG : public LO
     float uRail; 
     float sPipe;
     int fHandsOff;
+    bool replicaHandsOff = false; // client: uncounted hold on a replica JT
 };
 
 JSG* NewJsg();

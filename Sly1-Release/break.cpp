@@ -1,4 +1,5 @@
 #include "break.h"
+#include "playertarget.h"
 #include "chkpnt.h"
 #include "expl.h"
 #include "jt.h"
@@ -567,6 +568,7 @@ void BreakBrk(BRK* pbrk)
 
 	pbrk->fBroken = 1;
 
+
 	SetChkmgrIchk(&g_chkmgr, pbrk->ichkBroken);
 	pbrk->pvtlo->pfnSendLoMessage(pbrk, MSGID_break_break, pbrk);
 
@@ -710,7 +712,7 @@ int FCheckBrkTouchObject(BRK* pbrk, SO* psoRoot)
 		return 1;
 	}
 
-	if ((pbrk->grfbrk & 1) != 0 && (PO*)psoRoot == PpoCur()) {
+	if ((pbrk->grfbrk & 1) != 0 && FIsPlayerPo(psoRoot)) {
 		return 1;
 	}
 
@@ -1045,7 +1047,7 @@ void UpdateZapbreak(ZAPBREAK* pzapbreak, float dt)
 	PO* ppoZap = pzapbreak->ppoZap;
 	pzapbreak->ppoZap = nullptr;
 
-	if (ppoZap != PpoCur())
+	if (!FIsPlayerPo(ppoZap))
 		return;
 
 	ZPR zpr;

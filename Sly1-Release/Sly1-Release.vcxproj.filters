@@ -474,6 +474,9 @@
     <ClCompile Include="clock.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="clone.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="attract.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1245,6 +1248,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cm.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="clone.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="movetrig.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="playertarget.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="can.h">

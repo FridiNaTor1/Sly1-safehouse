@@ -5,6 +5,7 @@ void SetFsp(FSP fsp);
 void UpdateJtActivePowerUp(JT* pjt, JOY* pjoy);
 int  IRotatePowerUp(JOY* pjoy, int iCur, int iMax, GRFVAULT* mpigrfvault);
 void SetJtStun(JT* pjt, int fStun);
+bool FJtStunActive(SW* psw);
 
 static GRFVAULT s_agrfvaultFsp[FSP_Max] =
 {

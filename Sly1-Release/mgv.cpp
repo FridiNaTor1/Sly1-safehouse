@@ -139,15 +139,19 @@ void UpdateMgv(MGV* pmgv, float dt)
 
     if (pmgv->ploSpecialContact)
     {
+        LO* contact=pmgv->ploSpecialContact;
+        pmgv->ploSpecialContact=nullptr;
+        bool collect=true;
+        if (collect) {
         EXPL* pexpl = reinterpret_cast<EXPL*>(
             PloFindSwObjectByClass(pmgv->psw, (GRFFSO)257, CID_EXPL,
-                pmgv->ploSpecialContact));
+                contact));
         if (pexpl)
             ExplodeExpl(pexpl);
 
         ++pmgv->cSecurityCodes;
-        pmgv->ploSpecialContact->pvtlo->pfnRemoveLo(pmgv->ploSpecialContact);
-        pmgv->ploSpecialContact = nullptr;
+        contact->pvtlo->pfnRemoveLo(contact);
+        }
     }
 
     if (pmgv->psoDeathSource)
@@ -175,15 +179,9 @@ void UpdateMgv(MGV* pmgv, float dt)
 
     float uDamage = 0.0f;
     if (pmgv->pasegaDamage)
-    {
         uDamage = pmgv->pasegaDamage->tLocal /
             pmgv->pasegaDamage->paseg->tMax;
-        g_rtClockPowerUp = RT_MgvDamage;
-    }
-    else
-    {
-        g_rtClockPowerUp = 1.0f;
-    }
+    g_rtClockPowerUp = pmgv->pasegaDamage ? RT_MgvDamage : 1.0f;
 
     const float sRadiusDamage =
         uDamage * S_MgvDamage + (1.0f - uDamage) * pmgv->sRadiusSelfCached;

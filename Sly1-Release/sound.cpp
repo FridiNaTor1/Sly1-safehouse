@@ -65,6 +65,7 @@
 #include <sstream>
 #include <nlohmann/json.hpp>
 
+
 extern std::string file;
 
 static std::recursive_mutex s_musicMutex;
@@ -519,6 +520,7 @@ struct PendingVagLoad
 	SoundWaveFormat format{};
 	std::vector<uint8_t> pcm;
 	bool requested = false;
+	double offsetSeconds = 0.0; // where the line starts (0 but for a scene joined midway)
 	bool loading = false;
 	bool ready = false;
 };
@@ -3882,12 +3884,18 @@ void StartSound(SFXID sfxid, AMB** ppamb, ALO* palo, glm::vec3* ppos, float sSta
 		if (static_cast<int>(instances.size()) >= sound.instanceLimit)
 		{
 			AMB* weakest = nullptr;
+			// 989SND CheckInstanceLimit: 0x10 replaces the quietest instance by a
+			// louder one, 0x20 the oldest; anything else drops the new sound.
 			if ((sound.flags & 0x10u) != 0)
+			{
 				for (AMB* instance : instances)
 					if (!weakest || instance->uVolAtSource < weakest->uVolAtSource) weakest = instance;
+			}
 			else if ((sound.flags & 0x20u) != 0)
+			{
 				for (AMB* instance : instances)
 					if (!weakest || instance->tStarted < weakest->tStarted) weakest = instance;
+			}
 			if (!weakest || ((sound.flags & 0x10u) != 0 && weakest->uVolAtSource >= uVolAtSource))
 			{
 				return;
@@ -5274,6 +5282,7 @@ static bool FinishPendingVagLoad()
 		loaded.path = std::move(s_vagLoad.path);
 		loaded.format = s_vagLoad.format;
 		loaded.pcm = std::move(s_vagLoad.pcm);
+		loaded.offsetSeconds = s_vagLoad.offsetSeconds;
 		s_vagLoad.ready = false;
 	}
 	if (loaded.path.empty() || loaded.pcm.empty() || !EnsureMusicEngine())
@@ -5286,14 +5295,15 @@ static bool FinishPendingVagLoad()
 	replacement.pcm = std::move(loaded.pcm);
 	replacement.path = std::move(loaded.path);
 	BalanceFmvStereoPcm(replacement);
-	if (!CreateVagStreamVoice(replacement, 0))
+	if (!CreateVagStreamVoice(replacement,
+		static_cast<uint64_t>(loaded.offsetSeconds * loaded.format.samplesPerSec)))
 		return true;
 	s_vagStream = std::move(replacement);
 	RecalculateChannelVolume(2);
 	return true;
 }
 
-void PreloadVag(const char* descriptorOrPath)
+void PreloadVag(const char* descriptorOrPath, double offsetSeconds)
 {
 	StopVag();
 	if (!descriptorOrPath)
@@ -5303,6 +5313,7 @@ void PreloadVag(const char* descriptorOrPath)
 	request.readablePath = std::filesystem::path(descriptorOrPath);
 	{
 		std::lock_guard<std::mutex> lock(s_vagLoadMutex);
+		s_vagLoad.offsetSeconds = std::isfinite(offsetSeconds) ? std::clamp(offsetSeconds, 0.0, 7200.0) : 0.0;
 		request.generation = ++s_vagLoadGeneration;
 		s_vagLoad.generation = request.generation;
 		s_vagLoad.readablePath = std::move(request.readablePath);
@@ -5315,9 +5326,9 @@ void PreloadVag(const char* descriptorOrPath)
 	s_vagLoadCondition.notify_one();
 }
 
-void PreloadVagFileName(const char* fileName)
+void PreloadVagFileName(const char* fileName, double offsetSeconds)
 {
-	PreloadVag(fileName);
+	PreloadVag(fileName, offsetSeconds);
 }
 
 void PreloadVag(const std::filesystem::path& path)
@@ -5330,6 +5341,7 @@ void PreloadVag(const std::filesystem::path& path)
 	request.readablePath = path;
 	{
 		std::lock_guard<std::mutex> lock(s_vagLoadMutex);
+		s_vagLoad.offsetSeconds = 0.0;
 		request.generation = ++s_vagLoadGeneration;
 		s_vagLoad.generation = request.generation;
 		s_vagLoad.readablePath = std::move(request.readablePath);
@@ -5341,6 +5353,7 @@ void PreloadVag(const std::filesystem::path& path)
 	}
 	s_vagLoadCondition.notify_one();
 }
+
 
 void PushSwReverb(SW* psw, REVERBK rvrbk, int depth)
 {

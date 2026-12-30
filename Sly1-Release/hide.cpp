@@ -2,6 +2,7 @@
 #include "tn.h"
 #include "jt.h"
 #include "dart.h"
+#include "bbmark.h"
 #include <cstdio>
 
 void StartupHide()
@@ -131,10 +132,12 @@ void PresetHbskAccel(HBSK* phbsk, float dt)
 
 void SetHbskHbsks(HBSK* phbsk, HBSKS hbsks)
 {
-	if (phbsk->hbsks == hbsks)
+    if (!phbsk) return;
+    bool releaseCarriedReplica=false;
+	if (phbsk->hbsks == hbsks && !releaseCarriedReplica)
 		return;
 
-	if (phbsk->hbsks == HBSKS_InUse) 
+	if (phbsk->hbsks == HBSKS_InUse || releaseCarriedReplica)
 	{
 		phbsk->pvtlo->pfnSetLoParent(phbsk, nullptr);
 		SetSoConstraints(phbsk, CT_Free, nullptr, CT_Free, nullptr);
@@ -163,6 +166,7 @@ void SetHbskHbsks(HBSK* phbsk, HBSKS hbsks)
 	phbsk->hbsks = hbsks;
 	phbsk->tHbsks = g_clock.t;
 }
+
 
 int CdartStuckHbsk(HBSK* phbsk)
 {

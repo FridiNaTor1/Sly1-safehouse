@@ -48,6 +48,8 @@ struct GEOM
 void InitGeom(GEOM *pgeom);
 void ReadGeom(GEOM *pgeom, CBinaryInputStream *pbis);
 void CloneGeom(GEOM* pgeomSrc, glm::mat4* pdmat, GEOM* pgeomDst);
+// Copy collision data without allocating graphics resources.
+void CloneGeomCpu(GEOM* pgeomSrc, glm::mat4* pdmat, GEOM* pgeomDst);
 static EDGE* RebaseEdgePtr(const GEOM* src, GEOM* dst, EDGE* edge);
 static SURF* RebaseSurfPtr(const GEOM* src, GEOM* dst, SURF* surf);
 static void RebaseGeomPointers(const GEOM* src, GEOM* dst);

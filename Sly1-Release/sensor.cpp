@@ -7,6 +7,8 @@
 #include "alarm.h"
 #include "actla.h"
 #include "loop.h"
+#include "playertarget.h"
+#include <algorithm>
 #include <cstdio>
 #include <unordered_map>
 #include <unordered_set>
@@ -238,7 +240,8 @@ void UpdateSensor(SENSOR* psensor, float dt)
 {
 	UpdateSo(psensor, dt);
 
-	if (psensor->pasegaPause != nullptr && g_pjt != nullptr && g_pjt->jts != JTS_Zap) {
+	bool fResume = g_pjt != nullptr && g_pjt->jts != JTS_Zap;
+	if (psensor->pasegaPause != nullptr && fResume) {
 		psensor->pasegaPause->svtLocal = psensor->svtRestore;
 		psensor->svtRestore = 0.0f;
 		psensor->pasegaPause = nullptr;
@@ -799,7 +802,8 @@ int FFilterLasen(void* pv, void* pvJt)
 		return 0;
 	}
 
-	if (pjt == g_pjt && pjt->jts == JTS_Hide && pjt->jthk == JTHK_Nonchalant) {
+	bool playable = pjt == g_pjt;
+	if (playable && pjt->jts == JTS_Hide && pjt->jthk == JTHK_Nonchalant) {
 		if ((GetAvailableVaultFlags() & 0x12000) != 0)
 			return 0;
 	}
@@ -843,8 +847,9 @@ void SenseLasen(LASEN* plasen, SENSORS* psensors)
 			float sRadius = sSegment * 0.5f;
 			SO* psoOther = nullptr;
 			bool fTestWorld = plasen->fJtOnlyTriggerObject == 0;
+            bool onlineSensor=false;
 
-			if (plasen->fJtOnlyTriggerObject != 0 && SphereInFrustum(g_pcm->frustum, posCenter, sRadius))
+			if (plasen->fJtOnlyTriggerObject != 0 && (onlineSensor || SphereInFrustum(g_pcm->frustum, posCenter, sRadius)))
 			{
 				fTestWorld = true;
 
@@ -896,7 +901,8 @@ void SenseLasen(LASEN* plasen, SENSORS* psensors)
 							break;
 						}
 
-						if (*psensors == SENSORS_DamageTriggered && psoOther == (SO*)g_pjt) 
+						bool hitPlayer=psoOther==(SO*)g_pjt;
+                        if (*psensors == SENSORS_DamageTriggered && hitPlayer)
 						{
 							ZPR zpr;
 
@@ -1335,7 +1341,8 @@ void RenderCamsenSelf(CAMSEN* pcamsen, CM* pcm, RO* pro)
 
 		if (pcamsen->csdts == CSDTS_Zap)
 		{
-			if (g_pjt && pcamsen->paloRenderZap)
+			JT* pjtZap = g_pjt;
+			if (pjtZap && pcamsen->paloRenderZap)
 			{
 				float t = 1.0f;
 				if (pcamsen->dtDamageZap != 0.0f)
@@ -1347,14 +1354,14 @@ void RenderCamsenSelf(CAMSEN* pcamsen, CM* pcm, RO* pro)
 
 				// posZap = pcamsenPos*(1-t) + pjtPos*t
 				const glm::vec3 camsenPos = pcamsen->xf.posWorld;     // adjust if your type differs
-				const glm::vec3 pjtPos = g_pjt->xf.posWorld;
+				const glm::vec3 pjtPos = pjtZap->xf.posWorld;
 
 				glm::vec3 posZap;
 				posZap.x = camsenPos.x * (1.0f - t) + pjtPos.x * t;
 				posZap.y = camsenPos.y * (1.0f - t) + pjtPos.y * t;
 				posZap.z = camsenPos.z * (1.0f - t) + pjtPos.z * t;
 
-				RenderAloLine(pcamsen->paloRenderZap, pcm, &posZap, (glm::vec3*)&(g_pjt->xf.posWorld), 10.0f, ro.uAlpha);
+				RenderAloLine(pcamsen->paloRenderZap, pcm, &posZap, (glm::vec3*)&(pjtZap->xf.posWorld), 10.0f, ro.uAlpha);
 			}
 		}
 		else if (pcamsen->csdts == CSDTS_Focus)
@@ -1442,7 +1449,7 @@ int FFilterCamsen(void* pv, void* pvSo)
 	return pso->fHidden == 0;
 }
 
-void SenseCamsen(CAMSEN* pcamsen, SENSORS* psensors)
+static void SenseCamsenPlayer(CAMSEN* pcamsen, SENSORS* psensors)
 {
 	if (g_pjt == nullptr) {
 		return;
@@ -1501,6 +1508,11 @@ void SenseCamsen(CAMSEN* pcamsen, SENSORS* psensors)
 	if (psoHit == nullptr) {
 		*psensors = pcamsen->sensm == SENSM_SenseOnly ? SENSORS_SenseTriggered : SENSORS_DamageTriggered;
 	}
+}
+
+void SenseCamsen(CAMSEN* pcamsen, SENSORS* psensors)
+{
+    SenseCamsenPlayer(pcamsen,psensors);
 }
 
 void EnableCamsen(CAMSEN* pcamsen, SENSM sensm)
@@ -1942,12 +1954,12 @@ void SensePrsen(PRSEN* pprsen, SENSORS* psensors)
 				continue;
 			}
 
-			if (other == g_pjt) {
+			if (FIsPlayerJt(other)) {
 				ZPR zpr;
 
 				InitZpr(&zpr, ZPK_Electric, (LO*)pprsen);
 
-				if (g_pjt->pvtpo->pfnFTakePoDamage(g_pjt, &zpr)) {
+				if (other->pvtpo->pfnFTakePoDamage(other, &zpr)) {
 					PauseSensor(pprsen);
 				}
 			}

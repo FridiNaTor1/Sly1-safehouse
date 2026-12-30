@@ -25,6 +25,15 @@ enum DIALOGS : int
     DIALOGS_Max = 6
 };
 
+// This is runtime state only. Presentation instances use the authored event
+// descriptors, but never own the campaign flags or script callbacks.
+enum class DialogExecution : uint8_t
+{
+    Gameplay,
+    Replica,
+    PersonalReplay
+};
+
 enum DEK
 {
     DEK_Nil = -1,
@@ -142,6 +151,18 @@ class DIALOG : public ALO
     int oidPntAnchorDefault;
     int fNoSkip;
     int fConfrontAudio;
+    DialogExecution execution = DialogExecution::Gameplay;
+    unsigned presentationLetterboxes = 0;
+    double presentationAudioOffset = 0;
+    bool presentationAudioEnabled = true;
+    // Read-only lookup context for immutable authored animation resources.
+    // Detached playback owns its DP/cursor; it never copies world-list links.
+    const DIALOG* presentationSource = nullptr;
+    // Runtime-only native private-stage preparation; never serialized and
+    // never copied from the source of a cloned dialogue.
+    uint64_t nativeAudioTicket = 0;
+    bool nativeAudioPending = false;
+    double nativeAudioStarted = 0;
 };
 
 // GOTTA COME BACK TO THIS LATER
@@ -177,11 +198,19 @@ void SkipDialogVoiceLine(DIALOG* pdialog);
 bool FDialogSkipProtected(const DIALOG* pdialog);
 void HandleDialogEvents(DIALOG* pdialog);
 void StartDialog(DIALOG* pdialog, PO* ppo);
+bool FDialogRunning(DIALOG* pdialog);
 void TriggerDialog(DIALOG* pdialog);
 void UntriggerDialog(DIALOG* pdialog);
 void AddDialogEquivalence(DIALOG* pdialog, int wid, int oid);
 void UpdateDialog(DIALOG* pdialog, float dt);
 void HandleDialogEvent(DIALOG* pdialog, DE* pde);
+// The caller owns a fresh, detached target and its lifetime. Do not CloneAlo:
+// the authored object owns live animation, attachment and world-list state.
+void ConfigureDialogPresentation(DIALOG* target, const DIALOG* authored, DialogExecution execution);
+// Reliable host event delivery drives replicas; only personal replay advances
+// its own cursor. Neither path runs gameplay callbacks.
+void ApplyDialogPresentationEvent(DIALOG* target, int event);
+bool FDialogCommitsGameplay(const DIALOG* pdialog);
 void DeleteDialog(DIALOG* pdialog);
 
 inline DIALOG* g_pdialogPlaying = nullptr;

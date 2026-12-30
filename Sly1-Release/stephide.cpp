@@ -156,7 +156,8 @@ int JtbsChooseJtHide(JT* pjt, LO* ploForce, int* pjthk)
 
         const float distance = glm::distance(posVault, pjt->xf.posWorld);
 
-        if (distance < S_JtVaultTrigger || pjt->psw->pvault == ploForce)
+        bool available = true;
+        if (available && (distance < S_JtVaultTrigger || pjt->psw->pvault == ploForce))
         {
             hideType = 5;
             pvaultBest = pjt->psw->pvault;

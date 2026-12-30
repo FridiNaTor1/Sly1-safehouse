@@ -75,7 +75,8 @@ void UpdateHubBlotActive(HUBBLOT* phubblot, JOY* pjoy)
     HUBSEL* phubsel = phubblot->phubsel;
     SMA* psmaWorld = phubsel->psmaWorld;
 
-    if (phubsel->pdialogPending != nullptr)
+    if (phubsel->pdialogPending != nullptr
+        )
     {
         if (phubsel->pdialogPending == phubsel->apdialogProgress[0])
             AutosaveCurrentGame(&g_saveData);

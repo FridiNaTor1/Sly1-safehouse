@@ -1,4 +1,5 @@
 #include "rog.h"
+#include "playertarget.h"
 #include "asega.h"
 #include "sm.h"
 #include "emitter.h"
@@ -244,7 +245,7 @@ ROVS RovsNextRov(ROV* prov)
 	}
 }
 
-void SetRovRovs(ROV* prov, ROVS rovs)
+static void SetRovRovsInternal(ROV* prov, ROVS rovs, bool triggerExit)
 {
 	ROVS rovsPrev = prov->rovs;
 
@@ -278,7 +279,7 @@ void SetRovRovs(ROV* prov, ROVS rovs)
 		case ROVS_Ascend:
 		oid = 656;
 		paseg = prov->pasegAscend;
-		TriggerDefaultExit(0, WIPEK_Keyhole);
+		if (triggerExit) TriggerDefaultExit(0, WIPEK_Keyhole);
 		break;
 
 		default:
@@ -319,6 +320,10 @@ void SetRovRovs(ROV* prov, ROVS rovs)
 	if (sfxid != -1) {
 		StartSound((SFXID)sfxid, &prov->pambBody, static_cast<ALO*>(prov), nullptr, 10000.0f, 6000.0f, 0.5f, 0.0f, 0.0f, nullptr, nullptr);
 	}
+}
+void SetRovRovs(ROV* prov, ROVS rovs)
+{
+	SetRovRovsInternal(prov, rovs, true);
 }
 ROVTS RovtsNextRov(ROV* prov)
 {
@@ -1351,6 +1356,7 @@ void UpdateRop(ROP* prop, float dt)
 	if (prop->rops != ROPS_Collect)
 		return;
 
+
 	glm::vec3 dpos = glm::vec3(prop->prob->prov->xf.posWorld) - glm::vec3(prop->pkey->xf.posWorld);
 
 	if (glm::length(dpos) < 0.0001f) {
@@ -2009,11 +2015,12 @@ void UpdateRob(ROB* prob, float dt)
 		if (prob->prop->rops != ROPS_StayPut)
 			break;
 
-		if (prob->pdialog != nullptr && prob->pdialog->dialogs == DIALOGS_Playing)
+		if (FDialogRunning(prob->pdialog))
 			break;
 
 		SetRopRops(prob->prop, ROPS_Reveal);
 		break;
+
 
 		default:
 		break;
@@ -2043,7 +2050,7 @@ ROBS RobsNextRob(ROB* prob)
 		break;
 
 		case ROBS_Instruct:
-		if (prob->pdialog == nullptr || prob->pdialog->dialogs != DIALOGS_Playing)
+		if (!FDialogRunning(prob->pdialog))
 			robs = ROBS_Normal;
 
 		break;
@@ -2057,7 +2064,7 @@ ROBS RobsNextRob(ROB* prob)
 		break;
 
 		case ROBS_Lose:
-		if (prob->pdialog == nullptr || prob->pdialog->dialogs != DIALOGS_Playing)
+		if (!FDialogRunning(prob->pdialog))
 			robs = ROBS_Win;
 
 		break;
@@ -2066,7 +2073,7 @@ ROBS RobsNextRob(ROB* prob)
 		if (prob->prop == nullptr)
 		{
 			const bool delayFinished = prob->tRobs + 5.0f < g_clock.t;
-			const bool dialogFinished = prob->pdialog == nullptr || prob->pdialog->dialogs != DIALOGS_Playing;
+			const bool dialogFinished = !FDialogRunning(prob->pdialog);
 
 			if (delayFinished && dialogFinished)
 				robs = ROBS_Max;
@@ -2107,8 +2114,7 @@ void SetRobRobs(ROB* prob, ROBS robs)
 
 			if (prob->pdialog != nullptr)
 			{
-				g_binoc.pdialogPlaying = prob->pdialog;
-				PushUiActiveBlot(&g_ui, &g_binoc);
+                StartDialog(prob->pdialog, nullptr);
 			}
 
 			break;
@@ -2126,8 +2132,7 @@ void SetRobRobs(ROB* prob, ROBS robs)
 
 			if (prob->pdialog != nullptr)
 			{
-				g_binoc.pdialogPlaying = prob->pdialog;
-				PushUiActiveBlot(&g_ui, &g_binoc);
+                StartDialog(prob->pdialog, nullptr);
 			}
 
 			for (ROH* proh = prob->dlRohActive.prohFirst; proh != nullptr; proh = proh->dleRob.prohNext)
@@ -2150,8 +2155,7 @@ void SetRobRobs(ROB* prob, ROBS robs)
 
 			if (prob->pdialog != nullptr)
 			{
-				g_binoc.pdialogPlaying = prob->pdialog;
-				PushUiActiveBlot(&g_ui, &g_binoc);
+                StartDialog(prob->pdialog, nullptr);
 			}
 
 			for (ROH* proh = prob->dlRohActive.prohFirst; proh != nullptr; proh = proh->dleRob.prohNext)
@@ -2210,9 +2214,9 @@ void AddRobRoc(ROB* prob)
 
 		bool fBlocked = false;
 
-		PO* ppo = PpoCur();
-
-		if (ppo != nullptr && FSpheresOverlap(pos, proc->sRadiusAll, ppo->xf.posWorld, ppo->sRadiusAll))
+		// Never spawn on top of any player.
+		for (PO* ppo : ApoPlayers(prob->psw))
+			if (FSpheresOverlap(pos, proc->sRadiusAll, ppo->xf.posWorld, ppo->sRadiusAll))
 			fBlocked = true;
 
 		if (!fBlocked)

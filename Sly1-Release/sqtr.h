@@ -31,6 +31,7 @@ struct SQTRM
     SQTR asqtr[64];
     glm::vec3 posPrev;
     glm::mat3 matPrev;
+    bool previousPoseValid = false;
 };
 
 void ClearSqtrm(SQTRM* psqtrm);

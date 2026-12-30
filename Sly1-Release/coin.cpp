@@ -518,7 +518,7 @@ void CheckDprizeBounce(DPRIZE* pdprize)
 	pdprize->vCenter = vBounce;
 }
 
-void CheckDprizeCollect(DPRIZE* pdprize)
+static void CheckDprizeCollectForPlayer(DPRIZE* pdprize)
 {
 	if (pdprize->fCollectible == 0)
 		return;
@@ -583,6 +583,11 @@ void CheckDprizeCollect(DPRIZE* pdprize)
 
 	if (csbi != 0)
 		pdprize->pvtdprize->pfnSetDprizeDprizes(pdprize, DPRIZES_Collect);
+}
+
+void CheckDprizeCollect(DPRIZE* pdprize)
+{
+    CheckDprizeCollectForPlayer(pdprize);
 }
 
 int FAbsorbDprizeWkr(DPRIZE* pdprize, WKR* pwkr)

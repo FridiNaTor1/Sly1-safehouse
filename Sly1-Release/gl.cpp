@@ -128,7 +128,7 @@ GLFWmonitor* MonitorForWindow(GLFWwindow* window)
 }
 }
 
-void GL::InitGL()
+void GL::InitGL(bool fVisible)
 {
 	// Create GLFW context and window
 	glfwSetErrorCallback(GlfwErrorCallback);
@@ -144,9 +144,9 @@ void GL::InitGL()
 	glfwWindowHint(GLFW_STENCIL_BITS, 0);
 	glfwWindowHint(GLFW_AUTO_ICONIFY, g_fAutoIconify ? GLFW_TRUE : GLFW_FALSE);
 	// (test aid: SLY1_HIDDENWINDOW=1, a run whose window is never shown, as Sly 2's SLY2N_HIDDENWINDOW)
-	if (std::getenv("SLY1_HIDDENWINDOW") != nullptr) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+	const bool fVisibleHint = fVisible && std::getenv("SLY1_HIDDENWINDOW") == nullptr;
+	if (!fVisibleHint) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
-	const bool fVisibleHint = std::getenv("SLY1_HIDDENWINDOW") == nullptr;
 	width  = 1280;
 	height = 720;
 	renderWidth = static_cast<int>(width);

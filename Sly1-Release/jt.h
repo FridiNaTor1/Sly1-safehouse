@@ -575,8 +575,8 @@ class JT : public STEP
     LO* ploJumpSource;
     LOCKG* plockg;
 
-    SO* psoDisplacePending;
-    SO* psoDisplacePendingSecondary;
+    ALO* psoDisplacePending;
+    ALO* psoDisplacePendingSecondary;
 };
 
 JT*  NewJt();

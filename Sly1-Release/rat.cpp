@@ -3,6 +3,7 @@
 #include "emitter.h"
 #include "target.h"
 #include "expl.h"
+#include "playertarget.h"
 
 RAT* NewRat()
 {
@@ -249,15 +250,13 @@ void PresetRatAccel(RAT* prat, float dt)
 
 void UpdateRat(RAT* prat, float dt)
 {
-    PO* ppo = PpoCur();
+    // Nearest player for the hidden check; every player can scare the group.
+    PO* ppo = PpoNearestPlayer(prat);
+    const std::vector<PO*> apo = ApoPlayers(prat->psw);
 
     UpdateSo(prat, dt);
 
     RATS rats = prat->rats;
-    glm::vec3 posPoSoon(0.0f);
-
-    if (ppo != nullptr)
-        posPoSoon = ppo->xf.posWorld + ppo->xf.v * 0.5f;
 
     if (RATS_Nil < rats && rats < RATS_Dead && prat->tRatSqueak < g_clock.t)
     {
@@ -267,10 +266,15 @@ void UpdateRat(RAT* prat, float dt)
 
     bool fPlayerTriggeredFlee = false;
 
-    if (ppo != nullptr && (rats == RATS_Stopped || rats == RATS_Scurry))
+    if (rats == RATS_Stopped || rats == RATS_Scurry)
     {
+        // Any approaching player scatters the group.
+        for (PO* ppoNear : apo)
+        {
+            const glm::vec3 posPoSoon = ppoNear->xf.posWorld + ppoNear->xf.v * 0.5f;
         const glm::vec3 dposPo = posPoSoon - prat->xf.posWorld;
-        fPlayerTriggeredFlee = glm::dot(dposPo, dposPo) < 90000.0f;
+            fPlayerTriggeredFlee = fPlayerTriggeredFlee || glm::dot(dposPo, dposPo) < 90000.0f;
+        }
     }
 
     if (fPlayerTriggeredFlee)
@@ -360,14 +364,17 @@ void UpdateRat(RAT* prat, float dt)
                         bool fRatNearPlayer = false;
                         fKeepStill = false;
 
-                        for (RAT* pratOther = prat->psw->dlRat.pratFirst; pratOther != nullptr; pratOther = pratOther->dleRat.pratNext)
+                        for (RAT* pratOther = prat->psw->dlRat.pratFirst; pratOther != nullptr && !fRatNearPlayer; pratOther = pratOther->dleRat.pratNext)
                         {
-                            const glm::vec3 dposOtherPo = pratOther->xf.posWorld - ppo->xf.posWorld;
+                            for (PO* ppoNear : apo)
+                            {
+                                const glm::vec3 dposOtherPo = pratOther->xf.posWorld - ppoNear->xf.posWorld;
 
                             if (glm::dot(dposOtherPo, dposOtherPo) < 90000.0f)
                             {
                                 fRatNearPlayer = true;
                                 break;
+                                }
                             }
                         }
 
@@ -557,7 +564,7 @@ int FAbsorbRatWkr(RAT* prat, WKR* pwkr)
 
 void ChooseRatFleeTarget(RAT* prat)
 {
-    PO* player = PpoCur();
+    PO* player = PpoNearestPlayer(prat);
     if (player == nullptr)
         return;
 

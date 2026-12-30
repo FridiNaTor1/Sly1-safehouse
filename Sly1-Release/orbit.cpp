@@ -10,7 +10,7 @@ void InitOrbit(ORBIT* porbit, glm::vec3* ppos, float scale, SO* psoTouch)
 
 void ProjectOrbitTransform(ORBIT* porbit, float dt)
 {
-    const float lifetimeRatio = glm::clamp((g_clock.t - porbit->tCreated) / porbit->dtLifetime, 0.0f, 1.0f);
+    const float lifetimeRatio = glm::clamp((ParticlePresentationTime() - porbit->tCreated) / porbit->dtLifetime, 0.0f, 1.0f);
 
     const float radiusTarget = 125.0f - lifetimeRatio * 25.0f;
     const float angularSpeedTarget = 20.0f + lifetimeRatio * 20.0f;
@@ -44,7 +44,7 @@ void UpdateOrbit(ORBIT* porbit, float dt)
         const float dotOld = glm::dot(matOld[0], cameraAxis);
         const float dotNew = glm::dot(matNew[0], cameraAxis);
 
-        crossedCameraPlane = dotOld > 0.0f && dotNew <= 0.0f && g_clock.t - porbit->tCreated > 0.5f;
+        crossedCameraPlane = dotOld > 0.0f && dotNew <= 0.0f && ParticlePresentationTime() - porbit->tCreated > 0.5f;
     }
 
     if (crossedCameraPlane && porbit->palo != nullptr)

@@ -93,7 +93,7 @@ void* GetfAllowEject(TANK* ptank)
     return &ptank->fAllowEject;
 }
 
-void PostTankLoad(TANK* ptank)
+static void PostTankLoadInitial(TANK* ptank, OID initialState)
 {
     PostStepLoad(ptank);
     SnipAloObjects(ptank, 9, s_asnipTank);
@@ -109,7 +109,7 @@ void PostTankLoad(TANK* ptank)
     ptank->pactadjHead->ackRot = ACK_Spring;
     ptank->paloHead->pvtalo->pfnRecacheAloActList(ptank->paloHead);
 
-    ptank->psma = PsmaApplySm(ptank->psm, ptank, OID_Nil, true);
+    ptank->psma = PsmaApplySm(ptank->psm, ptank, initialState, true);
 
     TANKS tanks = TANKS_Active;
 
@@ -121,6 +121,19 @@ void PostTankLoad(TANK* ptank)
     ptank->pzi.paloCollect = ptank;
     ptank->pzi.sAutoCollect = 150.0f;
 
+}
+
+void PostTankLoad(TANK* ptank)
+{
+    PostTankLoadInitial(ptank, OID_Nil);
+}
+
+void PostTankLoadClone(TANK* ptank)
+{
+    // The two tank stages' initial states play a shared level-arrival clip
+    // containing literal references to the authored tank. Private actors must
+    // allocate their own idle channels, without applying that master again.
+    PostTankLoadInitial(ptank, static_cast<OID>(850));
 }
 
 void UpdateTank(TANK* ptank, float dt)

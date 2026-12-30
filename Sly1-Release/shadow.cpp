@@ -703,6 +703,13 @@ void RebuildShadow(SHADOW* pshadow)
 
 void AllocateShadows(SW* psw)
 {
+	// Late joins add casters after the initial world load. Replacing the array
+	// and its SSBOs must release the previous allocations first.
+	// Preserve SHADOW/DYSH links: the teardown function also severs them.
+	if (shadowSsbo != 0) glDeleteBuffers(1, &shadowSsbo);
+	if (activeShadowsSsbo != 0) glDeleteBuffers(1, &activeShadowsSsbo);
+	if (shadowTextureArray != 0) glDeleteTextures(1, &shadowTextureArray);
+	shadowSsbo = activeShadowsSsbo = shadowTextureArray = 0;
 	shadowBlk.clear();
 	activeShadows = {};
 

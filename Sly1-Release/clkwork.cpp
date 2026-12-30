@@ -1,4 +1,5 @@
 #include "clkwork.h"
+#include "playertarget.h"
 #include "alo.h"
 #include "asega.h"
 #include "blend.h"
@@ -145,7 +146,8 @@ void UpdateClkwork(CLKWORK* pclkwork, float dt)
             ReblendAsegbl(pclkwork->pasegblPhase1, sizeof(BL), 4, pclkwork->aablPhase1);
         }
     }
-    if (PO* player = PpoCur()) {
+    PO* trackingPlayer=PpoCur();
+    if (PO* player = trackingPlayer) {
         glm::vec3 local{}; ConvertAloPos(nullptr, pclkwork, &player->xf.posWorld, &local);
         glm::vec3 normal = movementLocal;
         glm::vec3 x(1.0f, 0.0f, 0.0f);
@@ -180,7 +182,12 @@ void UpdateClkworkBlot(CLKWORK* pclkwork)
 
 int FAbsorbClkworkWkr(CLKWORK* pclkwork, WKR* pwkr)
 {
-    if (pwkr && (pwkr->grftak & 16U) && pwkr->ploTarget == pclkwork->psoWeakPoint) {
+    // The final hit can leave the weak-point reference live until the authored
+    // phase callback retires it. Further contacts must not dispatch that result
+    // again, including several teammates' cannon hits during the same update.
+    if (pwkr && pclkwork->cwk >= CLKWORKS_Phase0 && pclkwork->cwk < CLKWORKS_Defeated &&
+        g_boss.cPhasesRemaining > 0 && g_boss.cHealthCurrent > 0 &&
+        (pwkr->grftak & 16U) && pwkr->ploTarget == pclkwork->psoWeakPoint) {
         DecrementBossHealth(&g_boss);
         PlayClkworkDamageAnimation(pclkwork);
         HandleLoSpliceEvent(pclkwork, 2, 0, nullptr);
@@ -288,7 +295,10 @@ void UpdateClkwrkDmgBlot(CLKWRKDMG* pclkwrkdmg)
 
 int FAbsorbClkworkDmgWkr(CLKWRKDMG* pclkwrkdmg, WKR* pwkr)
 {
-    if (pwkr && (pwkr->grfic & 32U)) {
+    // Defeat is applied on the next world update. Do not let other contacts
+    // re-run the defeat splice while that update is pending.
+    if (pwkr && pclkwrkdmg->cwdk == CLKWRKDMGS_Active && pclkwrkdmg->cHitsRemaining > 0 &&
+        g_boss.cPhasesRemaining > 0 && g_boss.cHealthCurrent > 0 && (pwkr->grfic & 32U)) {
         pclkwrkdmg->cHitsRemaining = std::max(pclkwrkdmg->cHitsRemaining - 1, 0);
         DecrementBossHealth(&g_boss);
 
@@ -301,7 +311,8 @@ int FAbsorbClkworkDmgWkr(CLKWRKDMG* pclkwrkdmg, WKR* pwkr)
                 ? pclkwrkdmg->pasegblDamageSmash
                 : pclkwrkdmg->pasegblDamageDefault;
         }
-        else if (!g_pjt || g_pjt->jtcs == JTCS_SweepFore || g_pjt->jtcs == JTCS_StandingSweepFore) {
+        else if (JT* pjtSource = PjtPlayerSource(pwkr->ploSource);
+                 !pjtSource || pjtSource->jtcs == JTCS_SweepFore || pjtSource->jtcs == JTCS_StandingSweepFore) {
             pasegblDamage = pclkwrkdmg->pasegblDamageDefault;
         }
         else {

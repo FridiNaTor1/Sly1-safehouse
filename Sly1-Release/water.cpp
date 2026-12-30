@@ -1,4 +1,5 @@
 #include "water.h"
+#include "playertarget.h"
 #include "map2d.h"
 #include "keyhole.h"
 #include "zap.h"
@@ -275,7 +276,7 @@ void UpdateWater(WATER* pwater, float dt)
         // The release uses a stable feet offset for Sly. His animated bounds
         // change with pose, so posMin would move the splash below the surface.
         const float dzBottom =
-            psoOther == static_cast<SO*>(g_pjt)
+            FIsPlayerJt(psoOther)
             ? -75.0f
             : psoOther->posMin.z - psoOther->xf.posWorld.z;
         apos[0].z += dzBottom;
@@ -328,6 +329,7 @@ void UpdateWater(WATER* pwater, float dt)
     if (fWaterStateChanged)
         UpdateWaterMergeGroup(pwater);
 }
+
 
 void AddWaterExternalAccelerations(WATER* pwater, XA* pxa, float dt)
 {

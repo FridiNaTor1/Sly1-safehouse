@@ -36,7 +36,8 @@ void UpdateSw(SW* psw, float dt)
             {
                 dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(pso) + dli.m_ibDle);
 
-                if (pso->pvtso->pfnUpdateSoPivots)
+                if (pso->pvtso->pfnUpdateSoPivots
+                    )
                     pso->pvtso->pfnUpdateSoPivots(pso, g_clock.dt);
 
                 pso = static_cast<SO*>(*dli.m_ppv);
@@ -62,7 +63,8 @@ void UpdateSw(SW* psw, float dt)
         {
             dliBusy.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(palo) + dliBusy.m_ibDle);
 
-            if (palo->cframeStatic < 2)
+            if (palo->cframeStatic < 2
+                )
             {
                 if (FIsAloStatic(palo))
                     ++palo->cframeStatic;
@@ -107,7 +109,8 @@ void UpdateSw(SW* psw, float dt)
         {
             dliBusy.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(pso) + dliBusy.m_ibDle);
 
-            if (pso->fGenSpliceTouchEvents)
+            if (pso->fGenSpliceTouchEvents
+                )
                 GenerateSoSpliceTouchingEvents(pso);
 
             pso = static_cast<SO*>(*dliBusy.m_ppv);
@@ -194,7 +197,8 @@ void UpdateSwRealClock(SW* psw, float dt)
     {
         dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(pasega) + dli.m_ibDle);
 
-        UpdateAsega(pasega, dt);
+        if ((!pasega->paloRoot || !pasega->paloRoot->presentationOnly)
+            ) UpdateAsega(pasega, dt);
 
         pasega = static_cast<ASEGA*>(*dli.m_ppv);
     }
@@ -240,6 +244,7 @@ void UpdateSwObjects(SW* psw, float dt)
     if (!psw)
         return;
 
+    {
     PO* ppo = PpoCur();
 
     if (ppo && ppo->pvtpo->pfnUpdatePoActive
@@ -250,6 +255,7 @@ void UpdateSwObjects(SW* psw, float dt)
     {
 		JOY* pjoy = (g_grfjoyt & 2) ? &g_joy : &g_joyZero;
         ppo->pvtpo->pfnUpdatePoActive(ppo, pjoy, dt);
+        }
     }
 #if defined(CANE_SAFEHOUSE)
     // (local co-op: the other players' Slys, each with its own pad and camera: safehouse/coop.h)
@@ -286,7 +292,8 @@ void UpdateSwObjects(SW* psw, float dt)
     {
         dli.m_ppv = reinterpret_cast<void**>(reinterpret_cast<std::byte*>(pasega) + dli.m_ibDle);
 
-        UpdateAsega(pasega, dt);
+        if ((!pasega->paloRoot || !pasega->paloRoot->presentationOnly)
+            ) UpdateAsega(pasega, dt);
         pasega = static_cast<ASEGA*>(*dli.m_ppv);
     }
 

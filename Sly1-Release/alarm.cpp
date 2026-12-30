@@ -1,4 +1,5 @@
 #include "alarm.h"
+#include "playertarget.h"
 #include "stepguard.h"
 #include "sensor.h"
 #include "chkpnt.h"
@@ -370,7 +371,12 @@ void UpdateAlarm(ALARM* palarm, float dt)
         return;
     }
 
-    if (palarm->alarms == ALARMS_Triggered && g_pjt->jts == JTS_Celebrate) 
+    bool fCelebrate = false;
+    // Any player's celebration (e.g. a collected key) breaks the alarm.
+    for (JT* pjt : ApjtPlayers(palarm->psw))
+        fCelebrate = fCelebrate || pjt->jts == JTS_Celebrate;
+
+    if (palarm->alarms == ALARMS_Triggered && fCelebrate)
     {
         for (int i = 0; i < palarm->calbrks; ++i) 
         {

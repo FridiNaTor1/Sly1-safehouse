@@ -142,6 +142,11 @@ void RebuildTimerAchzDraw(TIMER* ptimer, float dt)
     if (!rebuild)
         return;
 
+    FormatTimerAchzDraw(ptimer, major, separator, zeroPadding, minor);
+}
+
+void FormatTimerAchzDraw(TIMER* ptimer, int major, char separator, const char* zeroPadding, int minor)
+{
     std::snprintf(ptimer->achzDraw, sizeof(ptimer->achzDraw), "%c%d%c%s%d", 'T', major, separator, zeroPadding, minor);
 
     ptimer->pfont->PushScaling(ptimer->rFontScale, ptimer->rFontScale);
@@ -151,6 +156,21 @@ void RebuildTimerAchzDraw(TIMER* ptimer, float dt)
 
     ResizeBlot(ptimer, dx, dy);
     ptimer->pfont->PopScaling();
+}
+
+void RefreshTimerAchzDraw(TIMER* ptimer)
+{
+    // The same text RebuildTimerAchzDraw builds, for a value assigned from
+    // outside (a client's replicated mission timer) rather than counted here.
+    if (ptimer->pfont == nullptr)
+        return;
+    const float absCurrent = std::fabs(ptimer->dt);
+    const int secondsCurrent = static_cast<int>(absCurrent);
+    const int tenthsCurrent = static_cast<int>(absCurrent * 10.0f);
+    if (absCurrent < 10.0f)
+        FormatTimerAchzDraw(ptimer, tenthsCurrent / 10, '.', "", tenthsCurrent % 10);
+    else
+        FormatTimerAchzDraw(ptimer, secondsCurrent / 60, ':', secondsCurrent % 60 < 10 ? "0" : "", secondsCurrent % 60);
 }
 
 void SetTimer(TIMER* ptimer, float dt)

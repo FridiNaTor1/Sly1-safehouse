@@ -209,30 +209,22 @@ int GetChkpntSize()
 	return sizeof(CHKPNT);
 }
 
-void UpdateChkpnt(CHKPNT* pchkpnt, float dt)
+static bool CheckChkpntPlayer(CHKPNT* pchkpnt)
 {
-	UpdateSo(pchkpnt, dt);
-
-	if (g_note.mtsState >= 2)
-	{
-		pchkpnt->pvtlo->pfnRemoveLo(pchkpnt);
-		return;
-	}
-
 	PO* player = PpoCur();
 
 	if (player == nullptr)
-		return;
+		return false;
 
 	if (FGetChkmgrIchk(&g_chkmgr, pchkpnt->ichkTriggered))
 	{
 		if (!g_chkmgr.fChkDirty)
-			return;
+			return false;
 
 		float distance = glm::distance(glm::vec3(g_chkmgr.posVolChkpnt), glm::vec3(player->xf.posWorld));
 
 		if (distance < 1000.0f)
-			return;
+			return false;
 
 		g_chkmgr.posVolChkpnt = glm::vec3(FLT_MAX);
 	}
@@ -246,8 +238,18 @@ void UpdateChkpnt(CHKPNT* pchkpnt, float dt)
 
 		GetXfmPos(pvol, &g_chkmgr.posVolChkpnt);
 		TriggerChkpnt(pchkpnt);
+		return true;
+	}
+    return false;
+}
+void UpdateChkpnt(CHKPNT* pchkpnt, float dt)
+{
+    UpdateSo(pchkpnt,dt);
+    if (g_note.mtsState >= 2) {
+        pchkpnt->pvtlo->pfnRemoveLo(pchkpnt);
 		return;
 	}
+    CheckChkpntPlayer(pchkpnt);
 }
 
 int FAbsorbChkpntWkr(CHKPNT* pchkpnt, WKR* pwkr)
@@ -391,18 +393,22 @@ void RestoreChkmgrFromCheckpoint(CHKMGR* pchkmgr)
 
 int IchkAllocChkmgr(CHKMGR* pchkmgr)
 {
+    if (pchkmgr->cbitChk < 0 || pchkmgr->cbitChk >= 4095)
+        throw std::runtime_error("Level checkpoint inventory exceeds 4096 bits");
 	pchkmgr->cbitChk++;
 	return pchkmgr->cbitChk;
 }
 
 int FGetChkmgrIchk(CHKMGR* pchkmgr, int ichk)
 {
+    if (ichk < 0 || ichk >= 4096) return 0;
 	int ibitByte = ichk >= 0 ? ichk : ichk + 7;
 	return (pchkmgr->abitChk.m_ab[ibitByte >> 3] & (1 << (ichk & 7))) != 0;
 }
 
 void SetChkmgrIchk(CHKMGR* pchkmgr, int ichk)
 {
+    if (ichk < 0 || ichk >= 4096) throw std::runtime_error("Invalid checkpoint bit index");
 	uint8_t& bits = pchkmgr->abitChk.m_ab[ichk >> 3];
 	uint8_t mask = static_cast<uint8_t>(1u << (ichk & 7));
 
@@ -416,6 +422,7 @@ void SetChkmgrIchk(CHKMGR* pchkmgr, int ichk)
 
 void ClearChkmgrIchk(CHKMGR* pchkmgr, int ichk)
 {
+    if (ichk < 0 || ichk >= 4096) throw std::runtime_error("Invalid checkpoint bit index");
 	int ibitByte = ichk >= 0 ? ichk : ichk + 7;
 	uint8_t& bits = pchkmgr->abitChk.m_ab[ibitByte >> 3];
 	uint8_t mask = static_cast<uint8_t>(1u << (ichk & 7));

@@ -124,6 +124,7 @@ void ConfirmHubselSelection(HUBSEL* phubsel)
 
     const GAMEWORLD gameWorld = phubsel->gameWorldSelected;
 
+
 	if (gameWorld == GAMEWORLD_Intro || (g_pgsCur->aws[gameWorld].fws & FWS_Visited) != 0)
     {
         SetHubselSelection(phubsel, gameWorld, 1);
@@ -138,7 +139,14 @@ void ConfirmHubselSelection(HUBSEL* phubsel)
         return;
     }
 
-    UnlockWorldCutscene(gameWorld);
+    StartHubselWorldEntry(phubsel,gameWorld);
+}
+
+bool StartHubselWorldEntry(HUBSEL* phubsel, GAMEWORLD gameWorld, bool unlockMovie)
+{
+    if (!phubsel || !g_pgsCur || gameWorld<GAMEWORLD_Underwater || gameWorld>=GAMEWORLD_Max)
+        return false;
+    if(unlockMovie)UnlockWorldCutscene(gameWorld);
 
     bool fCloseHub = true;
     ASEG* pasegWorld = phubsel->apasegWorld[gameWorld];
@@ -154,7 +162,7 @@ void ConfirmHubselSelection(HUBSEL* phubsel)
             // after the world ASEG starts. That state drives the first-visit
             // camera/map zoom while the cutscene or wipe takes over.
             SetHubselSelection(phubsel, gameWorld, 1);
-            return;
+            return true;
         }
     }
 
@@ -172,6 +180,7 @@ void ConfirmHubselSelection(HUBSEL* phubsel)
     // this, psmaWorld remains on the wide selection pose and the introductory
     // zoom is skipped.
     SetHubselSelection(phubsel, gameWorld, 1);
+    return fCloseHub;
 }
 bool FHubselWorldAvailable(GAMEWORLD gameWorld)
 {

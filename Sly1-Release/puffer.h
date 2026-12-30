@@ -111,6 +111,8 @@ int  GetPufferSize();
 void LoadPufferFromBrx(PUFFER* ppuffer, CBinaryInputStream* pbis);
 void ClonePuffer(PUFFER* ppuffer, PUFFER* ppufferBase);
 void PostPufferLoad(PUFFER* ppuffer);
+void PostPufferLoadClone(PUFFER* ppuffer);
+int PufferMissionPhase(PUFFER* ppuffer);
 void PresetPufferAccel(PUFFER* ppuffer, float dt);
 int  FFilterPuffer(PUFFER* ppuffer, SO* psoOther);
 void UpdatePuffer(PUFFER* ppuffer, float dt);

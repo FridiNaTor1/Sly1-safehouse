@@ -70,7 +70,7 @@ void ProjectSmackTransform(SMACK* psmack, float dt)
     if (psmack == nullptr || psmack->psmacki == nullptr || g_pcm == nullptr)
         return;
 
-    float remainingLifetime = (psmack->tCreated + psmack->dtLifetime) - g_clock.t;
+    float remainingLifetime = (psmack->tCreated + psmack->dtLifetime) - ParticlePresentationTime();
     float dtSegment = glm::max(dt, remainingLifetime);
 
     glm::vec3 posScreen{};
@@ -101,7 +101,7 @@ void RenderSmack(SMACK* psmack, CM* pcm)
 
     DecomposeRotateMatrixRad(&dmat, &rotationAngle, &rotationAxis);
 
-    const float lifetimeRatio = (g_clock.t - psmack->tCreated) / psmack->dtLifetime;
+    const float lifetimeRatio = (ParticlePresentationTime() - psmack->tCreated) / psmack->dtLifetime;
 
     glm::mat3 matCameraRotation(1.0f);
     glm::mat3 matSpin(1.0f);
@@ -121,7 +121,7 @@ void RenderSmack(SMACK* psmack, CM* pcm)
 
 void UpdateSmack(SMACK* psmack, float dt)
 {
-    if (psmack->dtLifetime < g_clock.t - psmack->tCreated) {
+    if (psmack->dtLifetime < ParticlePresentationTime() - psmack->tCreated) {
 		PFNSMACK pfnsmack = psmack->psmacki->pfnsmack;
 		void* pv = psmack->pv;
 

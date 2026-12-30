@@ -17,6 +17,7 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/coop.h"
 #endif
+#include "movetrig.h"
 
 // Windows headers pulled in by platform.h define legacy near/far macros,
 // which collide with the existing projection helper parameter names below.
@@ -28,6 +29,8 @@
 #endif
 
 #include <algorithm>
+#include <stdexcept>
+#include <string>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -1293,16 +1296,27 @@ void AdjustCmJoy(CM* pcm, JOY* pjoy, JOYID joyid, float* prad)
 	float radJoy = 0.0f;
 
 	if (joyid == JOYID_Left)
-		radJoy = atan2f(-pjoy->x, pjoy->y);
+		radJoy = movetrig::atan2(-pjoy->x, pjoy->y);
 	else if (joyid == JOYID_Right)
-		radJoy = atan2f(-pjoy->x2, pjoy->y2);
+		radJoy = movetrig::atan2(-pjoy->x2, pjoy->y2);
 
-	float radCamera = atan2f(pcm->mat[0].y, pcm->mat[0].x);
+	float radCamera = movetrig::atan2(pcm->mat[0].y, pcm->mat[0].x);
 	*prad = RadNormalize(radJoy + radCamera);
 }
 
 void SetCmPolicy(CM* pcm, CPP cpp, CPLCY* pcplcy, SO* psoFocus, void* pv)
 {
+	// Entering a binding again changes nothing: scripts and a player's own traversal reuse camera controllers, and
+	// double entries would hold an old view and fill the fixed policy array (which the controllers follow in memory).
+	for (int i = 0; i < pcm->ccpr; ++i)
+	{
+		const CPR& entry = pcm->acpr[i];
+		if (entry.cpp == cpp && entry.pcplcy == pcplcy && entry.psoFocus == psoFocus && entry.pv == pv)
+			return;
+	}
+	if (pcm->ccpr < 0 || pcm->ccpr >= static_cast<int>(std::size(pcm->acpr)))
+		throw std::runtime_error("Camera policy capacity exceeded (requested " + std::to_string(int(cpp)) + ")");
+
 	int icpr = 0;
 
 	while (icpr < pcm->ccpr && pcm->acpr[icpr].cpp >= cpp)

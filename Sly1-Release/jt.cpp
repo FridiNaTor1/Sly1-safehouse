@@ -1,4 +1,5 @@
 #include "jt.h"
+#include <optional>
 #include "pzo.h"
 #include "rail.h"
 #include "pipe.h"
@@ -179,6 +180,54 @@ void CloneJt(JT* pjt, JT* pjtBase)
 {
     CloneStep(pjt, pjtBase);
 
+    // Authored clips and state-machine definitions are immutable resources.
+    // Blend instances and active animation/state-machine handles are rebuilt
+    // by PostJtLoad for the new actor.
+    pjt->pasegFlattenStand = pjtBase->pasegFlattenStand;
+    pjt->pasegFlattenPeekLeft = pjtBase->pasegFlattenPeekLeft;
+    pjt->pasegFlattenPeekRight = pjtBase->pasegFlattenPeekRight;
+    pjt->pasegDuckStand = pjtBase->pasegDuckStand;
+    pjt->pasegDuckPeekLeft = pjtBase->pasegDuckPeekLeft;
+    pjt->pasegDuckPeekRight = pjtBase->pasegDuckPeekRight;
+    pjt->pasegBasketStand = pjtBase->pasegBasketStand;
+    pjt->pasegBasketJumpIn = pjtBase->pasegBasketJumpIn;
+    pjt->pasegBasketJumpOut = pjtBase->pasegBasketJumpOut;
+    pjt->pasegReachStand = pjtBase->pasegReachStand;
+    pjt->pasegJumpStanding = pjtBase->pasegJumpStanding;
+    pjt->pasegJumpRunning = pjtBase->pasegJumpRunning;
+    pjt->pasegJumpSwinging = pjtBase->pasegJumpSwinging;
+    pjt->pasegJumpTarget = pjtBase->pasegJumpTarget;
+    pjt->pasegJumpBoost = pjtBase->pasegJumpBoost;
+    pjt->pasegEdge = pjtBase->pasegEdge;
+    pjt->pasegPipeInit = pjtBase->pasegPipeInit;
+    pjt->pasegPipeStay = pjtBase->pasegPipeStay;
+    pjt->pasegPipeSpin = pjtBase->pasegPipeSpin;
+    pjt->psmIdle = pjtBase->psmIdle;
+    pjt->pasegRushAttack = pjtBase->pasegRushAttack;
+    // These are authored return clips, not the mutable attack blenders
+    // rebuilt by PostJtLoad. Losing them leaves a clone in JTCS 8/9 with
+    // no animation to send its completion message and release controls.
+    pjt->pasegblStandingSweepForeReturn = pjtBase->pasegblStandingSweepForeReturn;
+    pjt->pasegblStandingSweepBackReturn = pjtBase->pasegblStandingSweepBackReturn;
+    pjt->pasegRushBounce = pjtBase->pasegRushBounce;
+    pjt->pasegSmashAttack = pjtBase->pasegSmashAttack;
+    pjt->pasegSmashBounce = pjtBase->pasegSmashBounce;
+    pjt->pasegDiveAttack = pjtBase->pasegDiveAttack;
+    pjt->pasegPeekEnter = pjtBase->pasegPeekEnter;
+    pjt->pasegPeekExit = pjtBase->pasegPeekExit;
+    pjt->pasegBall = pjtBase->pasegBall;
+    pjt->pasegDecoy = pjtBase->pasegDecoy;
+    pjt->pasegStun = pjtBase->pasegStun;
+    pjt->pasegMinePlace = pjtBase->pasegMinePlace;
+    pjt->pasegMineActivate = pjtBase->pasegMineActivate;
+    std::copy(std::begin(pjtBase->ablSwing), std::end(pjtBase->ablSwing), std::begin(pjt->ablSwing));
+    std::copy(std::begin(pjtBase->ablRailBalance), std::end(pjtBase->ablRailBalance), std::begin(pjt->ablRailBalance));
+    std::copy(std::begin(pjtBase->ablSweepAttackFore), std::end(pjtBase->ablSweepAttackFore), std::begin(pjt->ablSweepAttackFore));
+    std::copy(std::begin(pjtBase->ablSweepAttackBack), std::end(pjtBase->ablSweepAttackBack), std::begin(pjt->ablSweepAttackBack));
+    std::copy(std::begin(pjtBase->ablStandingSweepAttackFore), std::end(pjtBase->ablStandingSweepAttackFore), std::begin(pjt->ablStandingSweepAttackFore));
+    std::copy(std::begin(pjtBase->ablStandingSweepAttackBack), std::end(pjtBase->ablStandingSweepAttackBack), std::begin(pjt->ablStandingSweepAttackBack));
+    std::copy(std::begin(pjtBase->mpjtbspso), std::end(pjtBase->mpjtbspso), std::begin(pjt->mpjtbspso));
+
     // Clone arrays like ablrunRun, ablssSidestep, ablssFlatten, etc.
     for (int i = 0; i < 6; ++i)
     {
@@ -229,6 +278,7 @@ void CloneJt(JT* pjt, JT* pjtBase)
     }
 
     pjt->sqtrmCane = pjtBase->sqtrmCane;
+    ClearSqtrm(&pjt->sqtrmCane);
 
     // Clone pointers (assuming these need shallow copying unless deeper copying is necessary)
     pjt->ptargetCur = pjtBase->ptargetCur;
@@ -248,8 +298,8 @@ void CloneJt(JT* pjt, JT* pjtBase)
     pjt->tJtcs = pjtBase->tJtcs;
 
     // Clone nested structs like ASEGA, SMA, etc.
-    pjt->pasegaCur = pjtBase->pasegaCur;
-    pjt->psmaCur = pjtBase->psmaCur;
+    pjt->pasegaCur = nullptr;
+    pjt->psmaCur = nullptr;
     pjt->jtjk = pjtBase->jtjk;
     pjt->jsglk = pjtBase->jsglk;
 
@@ -266,7 +316,7 @@ void CloneJt(JT* pjt, JT* pjtBase)
     pjt->tHangDeflectLast = pjtBase->tHangDeflectLast;
     pjt->jtbsHangLatch = pjtBase->jtbsHangLatch;
     pjt->fHangReverse = pjtBase->fHangReverse;
-    pjt->pxaHang = pjtBase->pxaHang;
+    pjt->pxaHang.reset();
     pjt->afxHang[0] = pjtBase->afxHang[0];
     pjt->afxHang[1] = pjtBase->afxHang[1];
     pjt->uSwingForward = pjtBase->uSwingForward;
@@ -701,6 +751,7 @@ void UpdateJtInternalXps(JT* pjt)
 {
     FreeSwXpList(pjt->psw, pjt->pxpInternal);
     pjt->pxpInternal = nullptr;
+
 
     if (pjt->jts == 7)
     {
@@ -1340,13 +1391,21 @@ void RebuildJtXmg(JT* pjt, ALO* paloExtrem, float sRadius, ALO* paloIkh, ACTADJ*
         if (pjt->jtcs < 10 && pjt->jtcs > 5)
             pasega = pjt->pasegaJtcs;
         else
-            pasega = pjt->psmaCur->pasegaCur;
+            pasega = pjt->psmaCur ? pjt->psmaCur->pasegaCur : pjt->pasegaCur;
     }
     else if (pjt->psmaCur == nullptr)
         pasega = pjt->pasegaCur;
     else
         pasega = pjt->psmaCur->pasegaCur;
 
+    // Cane recoil can finish before the idle machine binds its next clip.
+    // No animation is a valid transition state, including on owned clones.
+    // Discard the old ground-match cache until a fresh pose is available.
+    if (!pasega || !pasega->paseg) {
+        pxmg->paseg=nullptr;pxmg->fValid=0;
+        if (pactadj) pactadj->dposGoal=g_vecZero;
+        return;
+    }
     if (pasega->paseg == pxmg->paseg)
         return;
 
@@ -1624,7 +1683,9 @@ void RenderJtSelf(JT* pjt, CM* pcm, RO* pro)
     }
 
     if (pjt->jts == 3)
+    {
         UpdateJtHangIkGoals(pjt);
+    }
 
     RenderStepSelf(pjt, pcm, pro);
 
@@ -1657,6 +1718,9 @@ void UpdateJtTool(JT* pjt)
 void AdjustJtXps(JT* pjt)
 {
     XP* pxpFree = nullptr;
+    // A held co-op follower can reach its handoff without a contact slot.
+    if (pjt->poxa == nullptr)
+        return;
 
     AdjustSoZapXps(pjt, &pjt->pxpZap);
 
@@ -1679,7 +1743,8 @@ void AdjustJtXps(JT* pjt)
             {
                 BASIC* pbasicOther = pxp->axpd[iOther].psoRoot;
 
-                if (pbasicOther != nullptr && FIsBasicDerivedFrom(pbasicOther, CID_DART))
+                if (pbasicOther != nullptr && (FIsBasicDerivedFrom(pbasicOther, CID_DART)
+                    ))
                 {
                     ppxp = &pxp->pxpNext;
                     continue;
@@ -1711,6 +1776,7 @@ void AdjustJtXps(JT* pjt)
             ppxp = &pxp->pxpNext;
         }
 
+        if (pox->poxOther != nullptr)
         pox->poxOther->pxp = pox->pxp;
     }
 
@@ -1718,7 +1784,7 @@ void AdjustJtXps(JT* pjt)
 
     // While Sly is in the edge state, use the edge object as his base and
     // discard ordinary contacts against that object's root.
-    if (pjt->jts == 8)
+    if (pjt->jts == 8 && pjt->psoEdgeCur != nullptr)
     {
         pjt->fBaseXp = 1;
         pjt->tBaseXp = g_clock.t;
@@ -1903,7 +1969,8 @@ void GetJtCpdefi(JT* pjt, float dt, CPDEFI* pcpdefi)
 
     if (pjt->fLockBase == 0)
     {
-        if (jts == 7)
+        bool replicatedPipe=false;
+        if (!replicatedPipe && jts == 7 && pjt->ppipeCur && pjt->ppipeCur->pcrv)
         {
             PIPE* ppipe = pjt->ppipeCur;
             CRV* pcrv = ppipe->pcrv.get();
@@ -1931,18 +1998,19 @@ void GetJtCpdefi(JT* pjt, float dt, CPDEFI* pcpdefi)
             pcpdefi->vBase = tangentPipeWorld * pjt->dsPipeHand;
             pjt->zBaseTarget = pcpdefi->posBase.z - 125.0f;
         }
-        else
+        else if (!replicatedPipe)
         {
-            if (jts == 3)
+            bool replicatedHook=false;
+            if (!replicatedHook && jts == 3 && pjt->phndCur)
             {
                 glm::vec3 posHandle(0.0f);
 
                 GetXfmPos(pjt->phndCur, &posHandle);
                 pjt->zBaseTarget = posHandle.z + DZ_JtBaseTargetHang;
             }
-            else if (pjt->fBaseXp != 0)
+            else if (!replicatedHook && pjt->fBaseXp != 0)
                 pjt->zBaseTarget = pjt->posBaseXp.z;
-            else if (g_pcm->fCut != 0)
+            else if (!replicatedHook && g_pcm->fCut != 0)
                 pjt->zBaseTarget = pjt->xf.posWorld.z - 75.0f;
 
             const float zTargetMin = pjt->xf.pos.z + DZ_JtBaseTargetMin;
@@ -2383,7 +2451,8 @@ void UpdateJtActive(JT* pjt, JOY* pjoy, float dt)
     // Release dialog/peek input handling. With the Binocucom skipper enabled,
     // L1 advances one voice line and R1 finishes the complete dialog.
     // Camera policies suppress these inputs while active.
-    if (FActiveCplcy(&g_pcm->cpman) == 0)
+    if (
+        FActiveCplcy(&g_pcm->cpman) == 0)
     {
         JOY* pjoyDialog = (g_grfjoyt & 4U) != 0 ? &g_joy : &g_joyZero;
 		const bool fSkipLinePressed =
@@ -2723,7 +2792,8 @@ void UpdateJtActive(JT* pjt, JOY* pjoy, float dt)
 
                 const bool fOverlayFinished =
                     pjt->jtbs == JTBS_Peek_Peek &&
-                    (g_binoc.binocs == BINOCS_None || fDialogCalling);
+                    (g_binoc.binocs == BINOCS_None || fDialogCalling)
+                    ;
 
                 if ((fPeek || fOverlayFinished) &&
                     pjt->jtbs == JTBS_Peek_Peek)
@@ -2915,7 +2985,8 @@ void UpdateJt(JT* pjt, float dt)
             glm::vec3 posEdgeWorld;
             ConvertAloPos(pjt->psoEdgeCur, nullptr, &pjt->posEdgeLocal, &posEdgeWorld);
 
-            if (!FCheckJtEdgeGrab(pjt, pjt->psoEdgeCur, &posEdgeWorld, pjt->xpkEdge, pjt->pvEdge, &pjt->normalEdgeCur))
+            if (!FCheckJtEdgeGrab(pjt, pjt->psoEdgeCur, &posEdgeWorld, pjt->xpkEdge, pjt->pvEdge, &pjt->normalEdgeCur)
+                )
             {
                 SetJtJts(pjt, 2, 2);
                 break;
@@ -4538,7 +4609,11 @@ ALO* PaloAbsorbWkr(WKR* pwkr, int cpaloIgnore, ALO** apaloIgnore)
         // DECOY supplies the SO absorb slot through VTDECOY.  Calling that
         // class-specific table through the shorter VTALO view can resolve the
         // slot as null, so dispatch the decoy override explicitly.
+        std::optional<bool> hunt;
+        // Personal contact/recoil is immediate. Shared damage and scripts
+        // remain on the host; do not invoke a target's gameplay callbacks here.
         const bool fAbsorbed =
+            hunt ? *hunt :
             palo->pvtlo->cid == CID_DECOY
                 ? FAbsorbDecoyWkr(reinterpret_cast<DECOY*>(palo), pwkr)
                 : palo->pvtalo->pfnFAbsorbAloWkr(palo, pwkr) != 0;
@@ -4619,7 +4694,8 @@ void UpdateJtEffect(JT* pjt)
 
                 GetXfmPos(reinterpret_cast<XFM*>(ptarget), &posTarget);
 
-                if (CsbiIntersectSphereBsp(&posTarget, ptarget->sRadiusTarget, psoEffect->bspc.cbspFull, psoEffect->bspc.absp.data(), nullptr, &psoEffect->geomWorld, 1, &sbi) > 0)
+                bool fHit = CsbiIntersectSphereBsp(&posTarget, ptarget->sRadiusTarget, psoEffect->bspc.cbspFull, psoEffect->bspc.absp.data(), nullptr, &psoEffect->geomWorld, 1, &sbi) > 0;
+                if (fHit)
                 {
                     WKR worker{};
 
@@ -4662,6 +4738,7 @@ void UpdateJtEffect(JT* pjt)
         worker.gSort = glm::dot(psoEffect->xf.matWorld[0], worker.pos);
         workers.push_back(worker);
     }
+
 
     std::sort(workers.begin(), workers.end(), [](const WKR& lhs, const WKR& rhs)
     {
@@ -4829,7 +4906,7 @@ void UpdateJtPendingInteractions(JT* pjt)
     if (pjt->jts < 0 || (pjt->jts >= 2 && pjt->jts != 5))
         return;
 
-    SO* psoPending = pjt->psoDisplacePending;
+    ALO* psoPending = pjt->psoDisplacePending;
 
     if (psoPending != nullptr)
         pjt->psoDisplacePending = nullptr;
@@ -4872,8 +4949,17 @@ void UpdateJtPendingInteractions(JT* pjt)
         }
     }
 
-    if (psoPending->dleRoot.pvNext == nullptr)
-        psoPending->pvtso->pfnDisplaceSo(psoPending, 1);
+    // Authored key cages enqueue a prize, which derives from ALO rather
+    // than SO. Reading a SO root link here interpreted its prize state bytes
+    // as a pointer and prevented the key interaction from ever completing.
+    if (FIsBasicDerivedFrom(psoPending,CID_KEY)) {
+        SetKeyDprizes(static_cast<KEY*>(psoPending),DPRIZES_Collect);
+    } else if (FIsBasicDerivedFrom(psoPending,CID_GOLD)) {
+        SetGoldDprizes(static_cast<GOLD*>(psoPending),DPRIZES_Collect);
+    } else if (FIsBasicDerivedFrom(psoPending,CID_SO)) {
+        auto* body=static_cast<SO*>(psoPending);
+        if (!body->dleRoot.pvNext) body->pvtso->pfnDisplaceSo(body,1);
+    }
 }
 
 void TriggerJtLockg(JT* pjt, LOCKG* plockg)
@@ -4891,16 +4977,23 @@ void TriggerJtLockg(JT* pjt, LOCKG* plockg)
         pjt->plockg = plockg;
 }
 
+static ALO* PendingJtInteraction(SO* argument) {
+    // The legacy script ABI calls this "SO" but accepts prize roots too.
+    auto* actor=reinterpret_cast<ALO*>(argument);
+    if (!actor) return nullptr;
+    if (FIsBasicDerivedFrom(actor,CID_DPRIZE))
+        return FIsLoInWorld(actor) && static_cast<DPRIZE*>(actor)->dprizes!=DPRIZES_Removed ? actor : nullptr;
+    if (FIsBasicDerivedFrom(actor,CID_SO) && !static_cast<SO*>(actor)->dleRoot.pvNext) return actor;
+    return nullptr;
+}
 void TriggerJtDisplace(JT* pjt, SO* pso)
 {
-    if (pjt->jts != 9 && pso->dleRoot.pvNext == nullptr)
-        pjt->psoDisplacePending = pso;
+    if (pjt && pjt->jts!=9) if (auto* pending=PendingJtInteraction(pso)) pjt->psoDisplacePending=pending;
 }
 
 void TriggerJtDisplaceSecondary(JT* pjt, SO* pso)
 {
-    if (pjt->jts != 9 && pso->dleRoot.pvNext == nullptr)
-        pjt->psoDisplacePendingSecondary = pso;
+    if (pjt && pjt->jts!=9) if (auto* pending=PendingJtInteraction(pso)) pjt->psoDisplacePendingSecondary=pending;
 }
 
 void CalculateJtJumpTrajectory(JT* pjt, float dt, JTJUMPTARGET* ptarget, glm::vec3* pvLaunch, glm::vec3* pposGoal, glm::vec3* pvGoal)

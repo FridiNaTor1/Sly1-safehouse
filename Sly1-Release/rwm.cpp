@@ -849,6 +849,7 @@ int FEnsureRwmLoaded(RWM* prwm)
 
 int FFireRwm(RWM* prwm, bool fAim)
 {
+    RWTI targetInfo=prwm->rwti;
     if (prwm->psoAmmo == nullptr)
     {
         ReloadRwm(prwm);
@@ -896,7 +897,7 @@ int FFireRwm(RWM* prwm, bool fAim)
 
     GetRwfiPosMat(&prwm->rwfi, &posFire, &matFire, prwm->paloFireContext);
 
-    GetRwtiPos(&prwm->rwti, &posFire, &posTarget, prwm->paloFireContext);
+    GetRwtiPos(&targetInfo, &posFire, &posTarget, prwm->paloFireContext);
 
     glm::vec3 dposTarget = posTarget - posFire;
     const float distance = glm::length(dposTarget);
@@ -1048,8 +1049,8 @@ int FFireRwm(RWM* prwm, bool fAim)
     {
         if (prwm->rwti.rwmtk == RWMTK_Homing)
         {
-            ALO* paloTarget = prwm->rwti.palo;
-            glm::vec3* pposTarget = &prwm->rwti.pos;
+            ALO* paloTarget = targetInfo.palo;
+            glm::vec3* pposTarget = &targetInfo.pos;
 
             if (paloTarget == nullptr && prwm->rwti.ptarget != nullptr)
             {

@@ -4,6 +4,7 @@
 #include "spliceobj.h"
 #include "eval.h"
 #include "clock.h"
+#include "clone.h"
 #include <algorithm>
 
 LO* NewLo()
@@ -112,6 +113,7 @@ void CloneLoHierarchy(LO* plo, LO* ploBase)
 void CloneLo(LO* plo, LO* ploBase)
 {
 	SW* psw = plo->psw;
+    plo->presentationOnly = LoCloneScope::IsPresentation();
 
 	if (ploBase->psidebag != nullptr)
 	{
@@ -128,7 +130,7 @@ void CloneLo(LO* plo, LO* ploBase)
 	plo->oid = ploBase->oid;
 	plo->pchzName = ploBase->pchzName;
 
-	if (ploBase->pframe != nullptr)
+	if (ploBase->pframe != nullptr && !plo->presentationOnly)
 	{
 		//g_gc.UpdateRecyclable();
 
@@ -146,16 +148,20 @@ void CloneLo(LO* plo, LO* ploBase)
 
 LO* PloCloneLo(LO* plo, SW* psw, ALO* paloParent)
 {
+	LoCloneScope scope;
 	// Returns object to be cloned
 	LO* localObject = PloNew(plo->pvtbasic->cid, psw, paloParent, (OID)plo->oid, -1);
+	scope.Record(plo, localObject);
 	// Clones the base object and it's children
 	localObject->pvtlo->pfnCloneLoHierarchy(localObject, plo);
+	scope.Finish();
 	// Returns cloned object
 	return localObject;
 }
 
 void SendLoMessage(LO* plo, MSGID msgid, void* pv)
 {
+    if (plo && plo->presentationOnly) return;
 	if (plo->pvtlo->pfnHandleLoMessage != nullptr)
 		plo->pvtlo->pfnHandleLoMessage(plo, msgid, pv);
 
@@ -168,7 +174,8 @@ void SendLoMessage(LO* plo, MSGID msgid, void* pv)
 		std::shared_ptr<MQ> pmqNext = pmq->pmqNext;
 		PFNMQ pfnmq = pmq->pfnmq;
 		void* pvContext = pmq->pvContext;
-		if (pfnmq != nullptr)
+		if (pfnmq != nullptr
+            )
 			pfnmq(static_cast<LO*>(pvContext), msgid, pv);
 
 		pmq = std::move(pmqNext);
@@ -334,6 +341,7 @@ void GetLoOidProxy(LO* plo, OID* poid)
 
 void HandleLoSpliceEvent(LO* plo, SYMID symidEvent, int cargs, void** ppvargs)
 {
+    if (plo && plo->presentationOnly) return;
     if (plo == nullptr || plo->pframe == nullptr)
         return;
 
@@ -421,7 +429,8 @@ int FFilterSpliceEvent(ALO* plo, SYMEVID symevid, int cargs, void** ppvargs)
 	{
 		std::shared_ptr <MQ> mq = *link;
 
-		if (mq->pfnmq == reinterpret_cast<PFNMQ>(PostSpliceEventCallback) && mq->pvContext == plo)
+		if (mq->pfnmq == reinterpret_cast<PFNMQ>(PostSpliceEventCallback) && mq->pvContext == plo
+        )
 		{
 			if (mq->msgid == symevid)
 			{
@@ -471,6 +480,7 @@ void PostSpliceEventCallback(LO* plo, SYMID symidEvent, void* pvarg)
 
 	if (pproc->m_pframe == nullptr || pproc->m_ppairFormals == nullptr || pproc->m_ppairCodeExpr == nullptr)
 		return;
+
 
 	auto pframeCall = PframeNew();
 

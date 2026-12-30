@@ -5,6 +5,7 @@
 #include "jt.h"
 #include "missile.h"
 #include "xform.h"
+#include "playertarget.h"
 
 JLOVOL* NewJlovol()
 {
@@ -305,7 +306,7 @@ void UpdateJlo(JLO* pjlo, float dt)
 		case JLOS_Idle:
 		case JLOS_Taunt:
 		{
-			PO* ppo = PpoCur();
+			PO* ppo = PpoNearestPlayer(pjlo);
 
 			if (ppo == nullptr)
 				return;
@@ -369,12 +370,19 @@ JLOS JlosNextJlo(JLO* pjlo)
 			}
 
 			JT* pjt = (JT*)PpoCur();
+			bool fPlayerJt = pjt == g_pjt;
+
+			if (FTargetAllPlayers()) {
+				// Taunt or fire at the nearest Sly still standing.
+				pjt = PjtNearestPlayer(pjlo);
+				fPlayerJt = true;
+			}
 
 			if (pjt == nullptr) {
 				break;
 			}
 
-			if (pjt == g_pjt) {
+			if (fPlayerJt) {
 				if (!pjt->pvtpo->pfnJthsCurrentPo(pjt)) {
 					if (jlos == JLOS_Taunt && pjlo->pjlovolCur != nullptr && pjlo->pjlovolCur->pjloc != nullptr) {
 						jlos = JLOS_Idle;
@@ -689,10 +697,10 @@ void SetJloJlos(JLO* pjlo, JLOS jlos)
 
 		case JLOS_Fire:
 		{
-			JT* pjt = g_pjt;
+			JT* pjt = PjtNearestPlayer(pjlo);
 			JLOC* pjloc = pjlo->pjlovolCur->pjloc;
 
-			if (pjlo->cShotsUntilTargetJt < 1) {
+			if (pjlo->cShotsUntilTargetJt < 1 && pjt != nullptr) {
 				pjlo->pxfmTarget = pjlo->pxfmStatic;
 				pjlo->pxfmStatic->posLocal = pjt->xf.posWorld;
 				pjlo->pxfmStatic->matLocal = g_matIdentity;
@@ -896,10 +904,11 @@ XFM* PxfmChooseJloc(JLOC* pjloc)
 	{
 		case JLOCK_Closest:
 		{
-			PO* ppo = PpoCur();
 			XFM* pxfmClosest = nullptr;
 			float distanceSqClosest = FLT_MAX;
 
+			// The target closest to any player.
+			for (PO* ppo : ApoPlayers(pjloc->psw)) {
 			for (int i = 0; i < pjloc->cpxfm; ++i) {
 				XFM* pxfm = pjloc->apxfm[i];
 
@@ -913,6 +922,10 @@ XFM* PxfmChooseJloc(JLOC* pjloc)
 					pxfmClosest = pxfm;
 				}
 			}
+			}
+
+			if (pxfmClosest == nullptr)
+				pxfmClosest = pjloc->apxfm[0];
 
 			return pxfmClosest;
 		}

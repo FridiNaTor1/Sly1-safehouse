@@ -408,7 +408,8 @@ void UpdateCplook(CPLOOK* pcplook, CPDEFI* pcpdefi, JOY* pjoy, float dt)
 #else
 		float inputTilt = GLimitAbs(pjoy->y, 1.0f);
 #endif
-		const bool fInputGated = g_pjt != nullptr && PpoCur() == g_pjt && g_pjt->jtbs != JTBS_Peek_Peek;
+		const bool fInputGated = g_pjt != nullptr && PpoCur() == g_pjt && g_pjt->jtbs != JTBS_Peek_Peek
+			;
 		if (fInputGated)
 		{
 			inputPan = 0.0f;

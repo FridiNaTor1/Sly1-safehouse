@@ -31,7 +31,7 @@ void RenderGlint(GLINT* pglint, CM* pcm)
     glm::mat3 matCamera;
     BuildOrthonormalMatrixZ(dpos, g_normalZ, matCamera);
 
-    const float uLifetime = pglint->dtLifetime > 0.0f ? (g_clock.t - pglint->tCreated) / pglint->dtLifetime : 0.0f;
+    const float uLifetime = pglint->dtLifetime > 0.0f ? (ParticlePresentationTime() - pglint->tCreated) / pglint->dtLifetime : 0.0f;
 
     const float distanceScaleRaw = s_clqUDistToR.g0 + uDistance * (s_clqUDistToR.g1 + uDistance * s_clqUDistToR.g2);
     const float distanceScale = glm::clamp(distanceScaleRaw, s_lmR.gMin, s_lmR.gMax);

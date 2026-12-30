@@ -160,8 +160,10 @@ void CloneEmitter(EMITTER* pemitter, EMITTER* pemitterBase)
 	pemitter->sBoxRadius = pemitterBase->sBoxRadius;
 	pemitter->uParticle = pemitterBase->uParticle;
 	pemitter->tUnpause = pemitterBase->tUnpause;
-	pemitter->pripg = pemitterBase->pripg;
-	pemitter->pblipg = pemitterBase->pblipg;
+	// Live groups subscribe to the emitting instance and own its particles.
+	// The clone creates its own groups on first emission.
+	pemitter->pripg = nullptr;
+	pemitter->pblipg = nullptr;
 	pemitter->fValuesChanged = pemitterBase->fValuesChanged;
 
 }
@@ -576,7 +578,7 @@ float* PemitbEnsureEmitterShrapnelMu(EMITTER* pemitter, ENSK ensk)
 
 void PauseEmitter(EMITTER* pemitter, float dtPause)
 {
-	pemitter->tUnpause = g_clock.t + dtPause;
+	pemitter->tUnpause = ParticlePresentationTime() + dtPause;
 }
 
 void UnpauseEmitter(EMITTER* pemitter)
@@ -586,7 +588,7 @@ void UnpauseEmitter(EMITTER* pemitter)
 
 int FPausedEmitter(EMITTER* pemitter)
 {
-	if (g_clock.t < pemitter->tUnpause)
+	if (ParticlePresentationTime() < pemitter->tUnpause)
 		return true;
 
 	if (pemitter->emitrk > EMITRK_Nil && pemitter->emitrk < EMITRK_Burst && pemitter->cParticle == 0)
@@ -1116,6 +1118,8 @@ void EmitParticles(int cParticle, EMITB* pemitb, EMITG* pemitg)
 {
 	if (cParticle == 0 || pemitb == nullptr)
 		return;
+    // Replica bullets, shrapnel and break debris are presented like the
+    // host's; their damage stays with the authoritative host (FBounceBullet).
 
     EMITGEN emitgen{};
 	EMITGEN emitgenTarget{};
@@ -1293,7 +1297,7 @@ void OriginateSplineSinkParticles(int cParticle, EMITB* pemitb, EMITGEN* emitgen
 	{
 		if (emitoTarget.paloReference)
 		{
-			const float dtPredicted = emitgen->atDestroy[iParticle] - g_clock.t;
+			const float dtPredicted = emitgen->atDestroy[iParticle] - ParticlePresentationTime();
 
 			if (!FFloatsNear(dtPredicted, dtPredictedPrevious, 0.0001f))
 				PredictAloTransform(emitoTarget.paloReference, nullptr, dtPredicted, &posBasis, &matBasis, &vBasis, &wBasis);
@@ -1628,7 +1632,7 @@ void ChooseEmitvVelocityAge(EMITV* pemitv, EMITVX* pemitvx, EMITO* pemito, int i
 	// Birth time offset
 	float dtBirth = GRandInRange(pemitv->lmDtBirth.gMin, pemitv->lmDtBirth.gMax);
 
-	float tCreated = g_clock.t - dtBirth;
+	float tCreated = ParticlePresentationTime() - dtBirth;
 
 	*ptCreated = tCreated;
 	*ptDestroy = tCreated + pemitv->dtLifetime;
@@ -1722,14 +1726,14 @@ void ConvertEmitoPosVec(EMITO* pemito, glm::vec3* ppos, glm::vec3* pv)
 	*pv += movement;
 }
 
-void UpdateEmitter(EMITTER* pemitter, float dt)
+static void UpdateEmitterInternal(EMITTER* pemitter, float dt, bool presentation)
 {
 	EMITG emitg{};
 	int particleCountToEmit = 0;
 	if (pemitter->fValuesChanged != 0)
 		OnEmitterValuesChanged(pemitter);
 
-	UpdateAlo(pemitter, dt);
+	if (!presentation) UpdateAlo(pemitter, dt);
 
 	// Group members do not emit directly. Ensure their synthetic master and
 	// intrusive membership exist before taking the member early-return. This
@@ -1926,10 +1930,10 @@ void UpdateEmitter(EMITTER* pemitter, float dt)
 		pemitter->pemitb->emito.paloReference = oldReference;
 	}
 
-	if (pemitter->tRecalcSvc <= g_clock.t) 
+	if (!presentation && pemitter->tRecalcSvc <= ParticlePresentationTime())
 	{
 		pemitter->svcParticle = GRandInRange(pemitter->lmSvcParticle.gMin, pemitter->lmSvcParticle.gMax);
-		pemitter->tRecalcSvc = g_clock.t + pemitter->dtRecalcSvc;
+		pemitter->tRecalcSvc = ParticlePresentationTime() + pemitter->dtRecalcSvc;
 	}
 
 	ModifyEmitterParticles(pemitter);
@@ -1999,3 +2003,6 @@ void StockSplashBig(glm::vec3* ppos, float gScale, SO* psoTouch)
 		pexpls->pvtexpl->pfnExplodeExplExplso(reinterpret_cast<EXPLO*>(pexpls), &explso);
 	}
 }
+
+void UpdateEmitter(EMITTER* emitter,float dt) { UpdateEmitterInternal(emitter,dt,false); }
+void UpdateEmitterPresentation(EMITTER* emitter,float dt) { UpdateEmitterInternal(emitter,dt,true); }

@@ -6,10 +6,14 @@ void RemergeSwObject(SW* psw, ALO* palo)
     if (palo->fRemerge)
         return;
 
-    palo->fRemerge = true;
-
+    // Imported scenes can activate more than the original 1,024 queued
+    // objects before the next simulation step drains the freeze merges.
+    // The queue stores object pointers, so growing it cannot move its actors.
+    if (size_t(psw->cpaloRemerge) >= psw->apaloRemerge.size())
+        psw->apaloRemerge.resize(size_t(psw->cpaloRemerge) + 1);
     psw->apaloRemerge[psw->cpaloRemerge] = palo;
     psw->cpaloRemerge++;
+    palo->fRemerge = true;
 }
 
 void MergeSwGroup(SW* psw, MRG* pmrg)
@@ -206,6 +210,10 @@ void MergeSwFreezeGroups(SW* psw, ALO* freezeGroup1, ALO* freezeGroup2)
 
 void SplinterSwFreezeGroup(SW* psw, ALO* paloFreezeRoot)
 {
+    // Replica props can be detached by a host snapshot without entering the
+    // local simulation's freeze lists. Removing such a prop has no group to
+    // split (notably deployed decoys/mines during level unload).
+    if (!paloFreezeRoot) return;
     DLI dli{};
 
     dli.m_pdl = &paloFreezeRoot->dlFreeze;

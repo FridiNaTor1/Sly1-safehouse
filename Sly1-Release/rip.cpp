@@ -1,4 +1,5 @@
 #include "rip.h"
+#include "brx.h"
 #include "droplet.h"
 #include "bublet.h"
 #include "ripple.h"
@@ -292,7 +293,7 @@ void DeleteSwRipPool(SW* psw)
 void InitRip(RIP* prip, glm::vec3* ppos, float scale, SO* psoTouch)
 {
 	prip->psoTouch = psoTouch;
-	prip->tCreated = g_clock.t;
+	prip->tCreated = ParticlePresentationTime();
 	prip->dtLifetime = 1.0f;
 
 	prip->clqScale = CLQ{ scale, 0.0f, 0.0f, 0.0f };
@@ -440,7 +441,7 @@ void ProjectRipgTransform(RIPG* pripg, float dt, int fForce)
 		if (!FRipSnapshotAlive(pripg, entry))
 			continue;
 
-		if (prip->tCreated <= g_clock.t)
+		if (prip->tCreated <= ParticlePresentationTime())
 			prip->pvtrip->pfnProjectRipTransform(prip, dt);
 
 		if (!FRipSnapshotAlive(pripg, entry))
@@ -463,6 +464,9 @@ void ProjectRipgTransform(RIPG* pripg, float dt, int fForce)
 	}
 
 	glm::vec3 posCenter = (pripg->posMin + pripg->posMax) * 0.5f;
+    if (pripg->presentationOnly)
+        TranslateAloToPos(pripg, &posCenter);
+    else
 	pripg->pvtalo->pfnTranslateAloToPos(pripg, &posCenter);
 
 	float radius = glm::length(pripg->posMax - posCenter);
@@ -483,7 +487,7 @@ void UpdateRipg(RIPG* pripg, float dt)
 		if (!FRipSnapshotAlive(pripg, entry))
 			continue;
 
-		if (prip->tCreated < g_clock.t)
+		if (prip->tCreated < ParticlePresentationTime())
 			prip->pvtrip->pfnUpdateRip(prip, dt);
 	}
 
@@ -564,7 +568,7 @@ void BounceRipgRips(RIPG* pripg)
 							if (!FRipSnapshotAlive(pripg, entry))
 								continue;
 
-							if (prip->tCreated < g_clock.t)
+							if (prip->tCreated < ParticlePresentationTime())
 							{
 								LSG alsg[4]{};
 
@@ -606,7 +610,7 @@ void RenderRipgSelf(RIPG* pripg, CM* pcm, RO* pro)
 		if (!FRipSnapshotAlive(pripg, entry))
 			continue;
 
-		if (prip->tCreated < g_clock.t)
+		if (prip->tCreated < ParticlePresentationTime())
 			prip->pvtrip->pfnRenderRip(prip, pcm);
 	}
 }
@@ -673,7 +677,7 @@ void TouchRip(RIP* prip, int fTouching)
 
 void ForceRipFade(RIP* prip, float dtFade)
 {
-	float dtRemaining = prip->dtLifetime - (g_clock.t - prip->tCreated);
+	float dtRemaining = prip->dtLifetime - (ParticlePresentationTime() - prip->tCreated);
 
 	if (dtFade >= dtRemaining)
 		return;
@@ -681,7 +685,7 @@ void ForceRipFade(RIP* prip, float dtFade)
 	float uLifetime = dtRemaining / prip->dtLifetime;
 
 	prip->dtLifetime = dtFade / uLifetime;
-	prip->tCreated = g_clock.t - (1.0f - uLifetime) * prip->dtLifetime;
+	prip->tCreated = ParticlePresentationTime() - (1.0f - uLifetime) * prip->dtLifetime;
 }
 
 int FBounceRip(RIP* prip, SO* psoOther, glm::vec3* ppos, glm::vec3* pnormal)
@@ -714,7 +718,7 @@ int FBounceRip(RIP* prip, SO* psoOther, glm::vec3* ppos, glm::vec3* pnormal)
 	float lifetimeRatio = 0.0f;
 
 	if (prip->dtLifetime > 0.0f)
-		lifetimeRatio = (g_clock.t - prip->tCreated) / prip->dtLifetime;
+		lifetimeRatio = (ParticlePresentationTime() - prip->tCreated) / prip->dtLifetime;
 
 	const float scale = prip->clqScale.g0 + lifetimeRatio * (prip->clqScale.g1 + lifetimeRatio * prip->clqScale.g2);
 
@@ -894,7 +898,7 @@ void UpdateRip(RIP* prip, float dt)
 	if (prip == nullptr)
 		return;
 
-	if (g_clock.t - prip->tCreated > prip->dtLifetime)
+	if (ParticlePresentationTime() - prip->tCreated > prip->dtLifetime)
 	{
 		RemoveRip(prip);
 		return;
@@ -926,7 +930,7 @@ int FRenderRipPosMat(RIP* prip, CM* pcm, glm::vec3* ppos, glm::mat3* pmat)
 	if (palo == nullptr || prip->dtLifetime <= 0.0f)
 		return 0;
 
-	const float uLifetime = (g_clock.t - prip->tCreated) / prip->dtLifetime;
+	const float uLifetime = (ParticlePresentationTime() - prip->tCreated) / prip->dtLifetime;
 
 	const float uAlpha = glm::clamp(prip->clqAlpha.g0 + uLifetime * (prip->clqAlpha.g1 + uLifetime * prip->clqAlpha.g2), 0.0f, 1.0f);
 	const float scale = prip->clqScale.g0 + uLifetime * (prip->clqScale.g1 + uLifetime * prip->clqScale.g2);

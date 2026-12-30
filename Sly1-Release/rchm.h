@@ -60,6 +60,7 @@ class RCHM : public LO
 	float gRadiusSquared;
 	BLRCH ablrch[24];
 	struct ASEGBL* pasegbl;
+	bool ownedBindings = false;
 	float dtPause;
 
 };

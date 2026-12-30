@@ -91,6 +91,7 @@ class CAMERA : public ALO
 	glm::vec3 vecView;
 	glm::vec3 vecUp;
 	int fSetCplcy;
+    CM* policyCamera = nullptr;
 };
 
 XFM* NewXfm();
@@ -171,6 +172,8 @@ void TriggerDefaultExit(int fInhibitAsegs, WIPEK wipek);
 void TriggerExit(EXIT* pexit);
 void WipeExit(EXIT* pexit);
 void UpdateExit(EXIT* pexit, float dt);
+// Read-only native proximity test; does not enable or trigger an exit.
+bool FExitTotalsNear(EXIT* exit, PO* viewer, bool totalsEnabled, float* distanceSquared = nullptr);
 void DeleteExit(EXIT* pexit);
 
 CAMERA*NewCamera();

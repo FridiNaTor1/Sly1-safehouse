@@ -13,6 +13,7 @@
 #include "asega.h"
 #include "actseg.h"
 #include "stepzap.h"
+#include "playertarget.h"
 #include "bone.h"
 #include "pnt.h"
 #include "xform.h"
@@ -383,8 +384,10 @@ void UpdateMbgGoal(MBG* pmbg, int enter)
 
     if (smaCurrent[0] > 1079 && smaCurrent[0] < 1082)
         SetStepguardGoal(pmbg, &pmbg->xf.posWorld);
+    else if (JT* pjt = PjtNearestPlayer(pmbg))
+        SetStepguardGoal(pmbg, &pjt->xf.posWorld);
     else 
-        SetStepguardGoal(pmbg, &g_pjt->xf.posWorld);
+        SetStepguardGoal(pmbg, &pmbg->xf.posWorld);
 }
 
 void UpdateMbgSgs(MBG* pmbg)
@@ -396,7 +399,9 @@ void UpdateMbgSgs(MBG* pmbg)
         if (pmbg->pasegaSgs == nullptr)
             return;
 
-        if (g_pjt != nullptr && g_pjt->fStun != 0)
+        // Hold while the Sly being pursued is stunned.
+        JT* pjtStun = g_pjt;
+        if (pjtStun != nullptr && pjtStun->fStun != 0)
             return;
 
         ALO* paloTarget = pmbg->pvtmbg->pfnPsoEnemyStepguard(pmbg);
@@ -698,7 +703,9 @@ int FAbsorbBhgWkr(BHG* pbhg, WKR* pwkr)
         ASEG* pasegHit = pbhg->pasegHit;
 
         if ((pwkr->grftak & 2U) != 0) {
-            if (g_pjt && g_pjt->jtcs != JTCS_SweepFore && g_pjt->jtcs != JTCS_StandingSweepFore) {
+            // The sweep direction belongs to the attacking player.
+            JT* pjtSource = PjtPlayerSource(pwkr->ploSource);
+            if (pjtSource && pjtSource->jtcs != JTCS_SweepFore && pjtSource->jtcs != JTCS_StandingSweepFore) {
                 pasegHit = pbhg->pasegSweepCounterHit;
             }
         }

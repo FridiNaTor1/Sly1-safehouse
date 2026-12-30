@@ -56,6 +56,26 @@ void CloneActref(ACTREF* pactref, ACTREF* pactrefBase)
     pactref->pmatScale = pactrefBase->pmatScale;
     pactref->pcgPoses = pactrefBase->pcgPoses;
     pactref->agPoses = pactrefBase->agPoses;
+
+    // Restore goals belong to the animated instance. External goals (such as
+    // the global zero velocity) remain shared, but a clone must never restore
+    // its position, skeleton or twist from the source actor's mutable storage.
+    ALO* source = pactrefBase->palo;
+    ALO* target = pactref->palo;
+    if (source != nullptr && target != nullptr)
+    {
+        if (pactref->pposGoal == &source->posOrig)
+            pactref->pposGoal = &target->posOrig;
+        if (pactref->pmatGoal == &source->matOrig)
+            pactref->pmatGoal = &target->matOrig;
+        if (pactref->pcgPoses == &source->globset.cpose)
+            pactref->pcgPoses = &target->globset.cpose;
+        if (pactref->agPoses == source->globset.agPosesOrig.data())
+            pactref->agPoses = target->globset.agPosesOrig.data();
+        if (source->palox && target->palox &&
+            pactref->pradTwistGoal == &source->palox->ikh.radTwistOrig)
+            pactref->pradTwistGoal = &target->palox->ikh.radTwistOrig;
+    }
 }
 
 void GetActrefPositionGoal(ACTREF* pactref, float dtOffset, glm::vec3* ppos, glm::vec3* pv)

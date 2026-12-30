@@ -192,6 +192,7 @@ void DrawThreeWay()
     vec4 diffuseTex  = texture(diffuseMap,  texcoord);
     vec4 saturateTex = texture(saturateMap, texcoord);
 
+
     vec3  lit = ambientTex.rgb * material.ambient + diffuseTex.rgb * material.midtone.rgb + saturateTex.rgb * material.light.rgb;
     float alpha = clamp(vertexColor.a * diffuseTex.a, 0.0, 1.0);
 

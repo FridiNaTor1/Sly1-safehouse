@@ -132,6 +132,9 @@ struct RPL
 	RO ro;
 	GLsizeiptr streamOffset = -1;
 	bool fQueuedCacheWrite = false;
+	// The dialog film or particle owner this packet is drawn for.
+	struct TV* presentationTv = nullptr;
+	class EMITTER* presentationEmitter = nullptr;
 };
 
 struct RSGLD

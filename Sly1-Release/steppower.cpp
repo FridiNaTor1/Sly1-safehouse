@@ -33,6 +33,7 @@ const char* PowerUpName(FSP fsp)
 }
 }
 
+
 void SetFsp(FSP fsp)
 {
     if (g_pjt != nullptr)
@@ -64,6 +65,7 @@ void SetFsp(FSP fsp)
 
     if (static_cast<unsigned int>(fsp) >= 7)
         return;
+
 
     const bool fCurrentPlayer = g_pjt != nullptr && g_pjt == PpoCur();
     const float dtVisible = fCurrentPlayer ? 3.0f : 8.0f;
@@ -227,6 +229,7 @@ void UpdateJtActivePowerUp(JT* pjt, JOY* pjoy)
         default:
         break;
     }
+
 }
 
 int IRotatePowerUp(JOY* pjoy, int iCur, int iMax, GRFVAULT* mpigrfvault)
@@ -259,11 +262,18 @@ int IRotatePowerUp(JOY* pjoy, int iCur, int iMax, GRFVAULT* mpigrfvault)
     return iCur;
 }
 
+bool FJtStunActive(SW* psw)
+{
+    return g_pjt != nullptr && g_pjt->fStun != 0;
+}
+
 void SetJtStun(JT* pjt, int fStun)
 {
     if (pjt->fStun == fStun)
         return;
 
+    pjt->fStun = fStun;
+    pjt->tStun = g_clock.t;
     STEPGUARD* apstepguard[256];
     const int cstepguard = CploFindSwObjectsByClass(pjt->psw, 261, CID_STEPGUARD, nullptr, 256, reinterpret_cast<LO**>(apstepguard));
     const float svtLocal = fStun != 0 ? 0.0f : 1.0f;
@@ -273,11 +283,10 @@ void SetJtStun(JT* pjt, int fStun)
         STEPGUARD* pstepguard = apstepguard[istepguard];
 
         if (pstepguard->pasegaSgs != nullptr)
+        {
             SeekAsega(pstepguard->pasegaSgs, SEEK_Start, 0.0f, svtLocal);
     }
-
-    pjt->fStun = fStun;
-    pjt->tStun = g_clock.t;
+    }
 }
 
 FSP g_fsp = FSP_Nil;

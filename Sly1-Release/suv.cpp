@@ -383,8 +383,10 @@ void PostSuvLoad(SUV* psuv)
         for (int i = 0; i < csuvPrize; i++)
             aplo[i]->pvtlo->pfnSubscribeLoObject(aplo[i], psuv);
 
+        {
         g_cCpuCollected = 0;
         g_scores.cCpuCollected = 0;
+        }
         g_pscoresCur = &g_scores;
         g_scores.pnActual = &g_scores.cCpuCollected;
     }
@@ -689,6 +691,12 @@ int FIsSuvAheadOf(SUV* psuv, SUV* psuvOther)
 
 void UpdateSuvLine(SUV* psuv, int* pcpsuvInFront)
 {
+    // A car without a course (an online player's car the host has not given
+    // its authored track or racing line) has no line to hold, as in
+    // UpdateSuvHeading.
+    if (psuv->pshapeTrack == nullptr || psuv->pshapeLine == nullptr)
+        return;
+
     SUV* apsuv[16];
     LM alm[18];
 
@@ -1038,6 +1046,7 @@ void UpdateSuvVolumes(SUV* psuv)
             if (psuv->cLap <= psuv->cLapMax)
                 continue;
 
+
             SM* psmRace = (SM*)PloFindSwObject(psuv->psw, static_cast<GRFFSO>(4), (OID)1068, psuv);
             SMA* psmaRace = psmRace != nullptr ? psmRace->dlSma.psmaFirst : nullptr;
 
@@ -1349,6 +1358,7 @@ void UpdateSuvBlots(SUV* psuv)
 
     if (psuv->suvgk == SUVGK_Race)
     {
+        {
         SM* psmRace = static_cast<SM*>(PloFindSwObject(psuv->psw, static_cast<GRFFSO>(5), static_cast<OID>(1068), nullptr));
 
         if (psmRace != nullptr)
@@ -1365,6 +1375,7 @@ void UpdateSuvBlots(SUV* psuv)
 
                 if (oidState == static_cast<OID>(1071) || oidState == static_cast<OID>(1072))
                     fShowRaceBlots = FCanShowGameplayBlot();
+            }
             }
         }
     }
@@ -1536,7 +1547,6 @@ void AdjustSuvNewXp(SUV* psuv, XP* pxp, int ixpd)
 void UpdateSuvInfluences(SUV* psuv, RO* pro)
 {
     UpdateAloInfluences(psuv, pro);
-
     for (int i = 0; i < 4; ++i) {
         SXP& sxp = psuv->asxp[i];
 
@@ -1607,8 +1617,9 @@ void RenderSuvSelf(SUV* psuv, CM* pcm, RO* pro)
     {
         glm::vec3 wheelPositions[4]{};
 
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 4; ++i) {
             ConvertAloPos(psuv, nullptr, &psuv->asxp[i].posCur, &wheelPositions[i]);
+        }
 
         float alpha = pro != nullptr ? pro->uAlpha : 1.0f;
 
@@ -1719,6 +1730,7 @@ void HandleSuvMessage(SUV* psuv, MSGID msgid, void* pv)
     if (pfragile->oid != (OID)1062)
         return;
 
+
     if (g_cCpuCollected >= N_SuvChaseWin || g_scores.cCpuCollected >= N_SuvChaseWin)
         return;
 
@@ -1800,8 +1812,9 @@ void AddSuvCheckPoint(SUV* psuv, VOL* pvol)
         sve.isveCheck = sve.psveCheckPrev->isveCheck + 1;
     }
 
-    if (psuv->pshapeTrack == nullptr)
+    if (psuv->pshapeTrack == nullptr) {
         return;
+    }
 
     glm::vec3 pos{};
     GetXfmPos(pvol, &pos);

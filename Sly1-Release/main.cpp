@@ -174,11 +174,12 @@ void RunGameFrame()
         return;
 
     s_runningFrame = true;
+    constexpr bool fOnline = false, fBlind = false;
 
     // Retail leaves the movie queued while the outgoing wipe is visible.
     // Once the screen reaches black, play the movie before executing the
     // transition that replaces the current world.
-    if (FCutscenePending() && g_wipe.wipes != WIPES_WipingOut)
+    if (!fOnline && FCutscenePending() && g_wipe.wipes != WIPES_WipingOut)
     {
         ExecutePendingCutscenes();
     }
@@ -202,7 +203,7 @@ void RunGameFrame()
 #endif
     }
 
-    if (FCutscenePending() && g_wipe.wipes != WIPES_WipingOut)
+    if (!fOnline && FCutscenePending() && g_wipe.wipes != WIPES_WipingOut)
     {
         ExecutePendingCutscenes();
     }
@@ -229,8 +230,11 @@ void RunGameFrame()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
 
-    g_joy.Update(g_gl.window);
+    if (!fOnline)
+        g_joy.Update(g_gl.window);
 #if defined(CANE_SAFEHOUSE)
+    if (!fOnline)
+    {
     // Local co-op (safehouse/coop.h): the joining, the other players' pads, a Start from any of them.
     ShCoopUpdateInput(g_gl.window);
     // The debug menu (safehouse/debugmenu.h, Debug mode): F10 / R1+Select, its keys, the F keys; the game's input while
@@ -238,13 +242,14 @@ void RunGameFrame()
     ShUpdateDebugInput();
     // Skipping a cutscene (safehouse/skipcut.h): the hold and the hint, then the fast-forward to the scene's end.
     ShUpdateSkipCut(g_clock.dtReal);
-    const bool fSkipFast = g_psw != nullptr && FShSkipCutFastForward();
+    }
+    const bool fSkipFast = !fOnline && g_psw != nullptr && FShSkipCutFastForward();
 #else
     const bool fSkipFast = false;
 #endif
     RenderMenuGui(g_psw);
 #if defined(CANE_SAFEHOUSE)
-    if (FShDebugHasInput())
+    if (!fOnline && FShDebugHasInput())
         g_fDisableInput = true;   // (the mouse camera too)
 #endif
 
@@ -280,6 +285,7 @@ void RunGameFrame()
 #endif
     if (g_psw != nullptr)
     {
+        {
         UpdateUi(&g_ui);
         UpdateGameState(g_clock.dt);
 
@@ -292,21 +298,27 @@ void RunGameFrame()
         ShUpdateDebugTools();   // (the debug menu's actions, noclip, infinite health)
         ShUpdateTextureDump();   // (--dump-textures DIR LEVEL, safehouse/texmod.h)
 #endif
+        }
 
 #if defined(CANE_SAFEHOUSE)
         // (local co-op's split screen: every player's view into its own target, the HUD in each)
-        const bool fCoopViews = FShCoopRenderViews();
+        const bool fCoopViews = !fOnline && FShCoopRenderViews();
 #else
         const bool fCoopViews = false;
 #endif
-        if (g_fRenderModels == true && !fCoopViews)
+        if (fBlind)
+        {
+            glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        }
+        if (g_fRenderModels == true && !fCoopViews && !fBlind)
         {
             RenderSw(g_psw, g_pcm);
             RenderUi(&g_ui);
             DrawSw(g_psw, g_pcm);
         }
 
-        if (g_fRenderCollision == true && !fCoopViews)
+        if (g_fRenderCollision == true && !fCoopViews && !fBlind)
 		{
             DrawSwCollisionAll(g_pcm);
 		}
@@ -317,10 +329,13 @@ void RunGameFrame()
         if (!fCoopViews)
             DrawUi(&g_ui);
 #if defined(CANE_SAFEHOUSE)
+        if (!fOnline)
+        {
         ShDrawSkipCut();
         ShDrawDebug();
         ShSpeedrunFrame();   // (safehouse/shadownet.h: speedrunner mode's end triggers, the submission's answer)
         ShDrawSpeedrun();
+        }
 #endif
     }
 #if defined(CANE_SAFEHOUSE)
@@ -353,7 +368,7 @@ void RunGameFrame()
 
     {
 #if defined(CANE_SAFEHOUSE)
-        if (!FShCoopPresent())   // (local co-op: the views, the shared bar, then the overlays)
+        if (fOnline || !FShCoopPresent())   // (local co-op: the views, the shared bar, then the overlays)
 #endif
         {
         glScreenShader.Use();
@@ -367,6 +382,8 @@ void RunGameFrame()
         GuiRendererRender(ImGui::GetDrawData());
     }
     cane::gl::SwapBuffers(g_gl.window);
+    if (!fOnline)
+    {
 #if defined(CANE_SAFEHOUSE)
     // (the cap and VSync as SafeHouse's other games: safehouse/frame.h)
     ShFrameEnd();
@@ -374,6 +391,7 @@ void RunGameFrame()
     if (s_framePacer != nullptr)
         s_framePacer->Wait();
 #endif
+    }
 
     ++g_cframe;
 #if defined(CANE_SAFEHOUSE)
@@ -647,6 +665,7 @@ void ShutdownLiveResizeWindowProc()
 #endif
 }
 
+
 int RunApplication(const std::vector<std::string>& arguments)
 {
     InstallRuntimeErrorHandlers();
@@ -732,12 +751,12 @@ int main(int argc, char* argv[])
 }
 #endif
 
-void Startup()
+void Startup(bool fStartGame, bool fVisible)
 {
 	// Debug mode is intentionally sampled once. Editing the INI while running
 	// takes effect only after restarting the program.
 	LoadDebugModeSetting();
-    g_gl.InitGL();
+    g_gl.InitGL(fVisible);
     StartupControllerInput();
     cane::gl::SwapInterval(g_fVsync ? 1 : 0);
 
@@ -754,7 +773,10 @@ void Startup()
     StartupPipe();
     StartupHide();
     StartupSaveData(&g_saveData);
-    StartupGame();
+    if (fStartGame)
+        StartupGame();
+    else
+        UnloadGame();
     StartupSound();
     StartupCodes();
 }

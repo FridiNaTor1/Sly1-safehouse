@@ -5,6 +5,7 @@
 #include "rwm.h"
 #include "binoc.h"
 #include "alarm.h"
+#include "playertarget.h"
 
 TURRET* NewTurret()
 {

@@ -10,6 +10,9 @@
 
 void SetJtJtcs(JT* pjt, int jtcs)
 {
+    // A transient target can disappear before the queued contact commits.
+    if (jtcs==0 && (!pjt->prchmReach || !pjt->prchmReach->pasegbl ||
+        pjt->prchmReach->pasegbl->amrsgc.empty() || pjt->prchmReach->pasegbl->amrsgc[0].amrsg.size()<2)) return;
     const int jtcsOld = pjt->jtcs;
 
     if (jtcsOld == jtcs)
@@ -24,6 +27,7 @@ void SetJtJtcs(JT* pjt, int jtcs)
 
     if (jtcs != -1 && jtcsOld != -1)
         fContinueAseg = jtcs == s_mjtcsjtcsSweepTransition[jtcsOld];
+
 
     if (pjt->psoSweepEffect != nullptr && !fContinueAseg)
         pjt->psoSweepEffect->pvtlo->pfnRemoveLo(pjt->psoSweepEffect);
@@ -374,6 +378,8 @@ void ChooseJtAttackTarget(JT* pjt, GRFTAK grftak, glm::vec3* pposNaturalLocal, f
 
     for (TARGET* ptarget = g_dlTarget.ptargetFirst; ptarget != nullptr; ptarget = ptarget->dleTarget.ptargetNext)
     {
+        if (!FIsLoInWorld(ptarget))
+            continue;
         if ((ptarget->grftak & grftak) == 0)
             continue;
 
@@ -396,7 +402,8 @@ void ChooseJtAttackTarget(JT* pjt, GRFTAK grftak, glm::vec3* pposNaturalLocal, f
         float s;
         FindClosestPointOnLineSegment(&posNaturalProj, &posTarget, &posTargetProj, &u, &s);
 
-        if (ptarget->paloParent != nullptr && (ptarget->paloParent->paloRoot->pvtlo->grfcid & 8) != 0)
+        if (ptarget->paloParent != nullptr && ptarget->paloParent->paloRoot != nullptr &&
+            (ptarget->paloParent->paloRoot->pvtlo->grfcid & 8) != 0)
             s += DS_JtAttackPoBonus;
 
         if (s >= sBest)

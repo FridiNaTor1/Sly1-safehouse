@@ -84,12 +84,13 @@ class BUTTON : public SO
 class VOLBTN : public SO
 {
 	public:
+    static constexpr unsigned pushCapacity = 8;
     int coidPush;
     OID aoidPush[8];
     int cploPush;
-    struct LO* aploPush[8];
+    struct LO* aploPush[pushCapacity];
     int cploPushWithin;
-    struct LO* aploPushWithin[8];
+    struct LO* aploPushWithin[pushCapacity];
     int fPpoPush;
     BTN btn;
     int fMustExit;
@@ -189,3 +190,4 @@ void AddButtonNoPushClass(BUTTON* pbutton, CID cid);
 void AddVolbtnPushObject(VOLBTN* pvolbtn, OID oid);
 void SetButtonRsmg(BUTTON* pbutton, int fOnTrigger, int oidRoot, int oidSm, int oidGoal);
 void SetVolbtnRsmg(VOLBTN* pvolbtn, int fOnTrigger, OID oidRoot, OID oidSM, OID oidGoal);
+

@@ -148,7 +148,7 @@ void DetachTrail(TRAIL* ptrail)
         if (pripTrack->dtLifetime > 0.0001f)
         {
             const float ratioCreated = (ptrail->tCreated - pripTrack->tCreated) / pripTrack->dtLifetime;
-            const float ratioCurrent = (g_clock.t - pripTrack->tCreated) / pripTrack->dtLifetime;
+            const float ratioCurrent = (ParticlePresentationTime() - pripTrack->tCreated) / pripTrack->dtLifetime;
 
             const float scaleCreated = pripTrack->clqScale.g0 + ratioCreated * (pripTrack->clqScale.g1 + ratioCreated * pripTrack->clqScale.g2);
             const float scaleCurrent = pripTrack->clqScale.g0 + ratioCurrent * (pripTrack->clqScale.g1 + ratioCurrent * pripTrack->clqScale.g2);
@@ -275,7 +275,7 @@ void RenderTrail(TRAIL* ptrail, CM* pcm)
         return;
     }
 
-    const float lifetimeRatio = (g_clock.t - ptrail->tCreated) / ptrail->dtLifetime;
+    const float lifetimeRatio = (ParticlePresentationTime() - ptrail->tCreated) / ptrail->dtLifetime;
 
     const float alphaValue = ptrail->clqAlpha.g0 + lifetimeRatio * (ptrail->clqAlpha.g1 + lifetimeRatio * ptrail->clqAlpha.g2);
     const float alpha = glm::clamp(alphaValue, 0.0f, 1.0f);

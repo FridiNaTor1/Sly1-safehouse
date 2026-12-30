@@ -1,4 +1,5 @@
 #include "math.h"
+#include "movetrig.h"
 
 void LoadMatrixFromPosRot(glm::vec3* ppos, glm::mat3* pmat, glm::mat4* pmatDst)
 {
@@ -47,9 +48,9 @@ void LoadMatrixFromPosRotInverse(glm::vec3* pposSrc, glm::mat3* pmatSrc, glm::ma
 
 void LoadRotateMatrixEuler(glm::vec3* peul, glm::mat3* pmatRot)
 {
-	float sinX = sinf(peul->x), cosX = cosf(peul->x);
-	float sinY = sinf(peul->y), cosY = cosf(peul->y);
-	float sinZ = sinf(peul->z), cosZ = cosf(peul->z);
+	float sinX = movetrig::sin(peul->x), cosX = movetrig::cos(peul->x);
+	float sinY = movetrig::sin(peul->y), cosY = movetrig::cos(peul->y);
+	float sinZ = movetrig::sin(peul->z), cosZ = movetrig::cos(peul->z);
 
 	(*pmatRot)[0][0] = cosY * cosZ;
 	(*pmatRot)[0][1] = cosY * sinZ;
@@ -112,7 +113,7 @@ void DecomposeRotateMatrixRad(glm::mat3* pmat, float* prad, glm::vec3* pnormal)
 
 	if (c >= -0.9999f)
 	{
-		*prad = std::acos(std::clamp(c, -1.0f, 1.0f));
+		*prad = movetrig::acos(std::clamp(c, -1.0f, 1.0f));
 
 		if (m[0][1] < m[1][0])
 			pnormal->z = -pnormal->z;
@@ -246,18 +247,18 @@ void DecomposeRotateMatrixEuler(const glm::mat4& mat, glm::vec3& eul)
     {
         if (eul.y > -1.5706964f)
         {
-            eul.x = std::atan2(mat[1][2], mat[2][2]);
-            eul.z = std::atan2(mat[0][1], mat[0][0]);
+            eul.x = movetrig::atan2(mat[1][2], mat[2][2]);
+            eul.z = movetrig::atan2(mat[0][1], mat[0][0]);
             return;
         }
 
         eul.x = 0.0f;
-        eul.z = -std::atan2(-mat[1][0], mat[2][0]);
+        eul.z = -movetrig::atan2(-mat[1][0], mat[2][0]);
         return;
     }
 
     eul.x = 0.0f;
-    eul.z = std::atan2(-mat[1][0], mat[2][0]);
+    eul.z = movetrig::atan2(-mat[1][0], mat[2][0]);
 }
 void LoadScaleMatrixScalar(glm::vec3* ppos, float rScale, glm::mat4* outMatScale)
 {
@@ -333,7 +334,7 @@ void BuildRotateVectorsMatrix(const glm::vec3* pvec1, const glm::vec3* pvec2, gl
 
 	// 3) Angle from dot (original does acosf of the clamped dot)
 	float c = glm::clamp(glm::dot(a, b), -1.0f, 1.0f);
-	float rad = std::acos(c);
+	float rad = movetrig::acos(c);
 
 	// 4) Fill matrix via the same function the original calls
 	LoadRotateMatrixRad(rad, &axis, pmat);
@@ -387,12 +388,12 @@ void DecomposeSphere(const glm::vec3* pposEye, const glm::vec3* pposCenter, floa
 	}
 
 	if (pradPan != nullptr) {
-		*pradPan = RadNormalize(atan2f(dpos.y, dpos.x));
+		*pradPan = RadNormalize(movetrig::atan2(dpos.y, dpos.x));
 	}
 
 	if (pradTilt != nullptr) {
 		float sFlat = glm::length(glm::vec2(dpos.x, dpos.y));
-		*pradTilt = RadNormalize(atan2f(dpos.z, sFlat));
+		*pradTilt = RadNormalize(movetrig::atan2(dpos.z, sFlat));
 	}
 
 	if (ps != nullptr) {
@@ -402,8 +403,8 @@ void DecomposeSphere(const glm::vec3* pposEye, const glm::vec3* pposCenter, floa
 
 void CalculateSinCos(float rad, float* pgSin, float* pgCos)
 {
-	*pgSin = std::sin(rad);
-	*pgCos = std::cos(rad);
+	*pgSin = movetrig::sin(rad);
+	*pgCos = movetrig::cos(rad);
 }
 
 void CalculateDmat(const glm::mat3* pmat0, const glm::mat3* pmat1, glm::mat3* pdmat)
@@ -414,10 +415,10 @@ void CalculateDmat(const glm::mat3* pmat0, const glm::mat3* pmat1, glm::mat3* pd
 void CalculateVectorPanTilt(const glm::vec3& vec, float* pradPan, float* pradTilt)
 {
 	if (pradPan)
-		*pradPan = RadNormalize(std::atan2(vec.y, vec.x));
+		*pradPan = RadNormalize(movetrig::atan2(vec.y, vec.x));
 
 	if (pradTilt)
-		*pradTilt = RadNormalize(std::atan2(vec.z, glm::length(glm::vec2(vec.x, vec.y))));
+		*pradTilt = RadNormalize(movetrig::atan2(vec.z, glm::length(glm::vec2(vec.x, vec.y))));
 }
 
 void GetNormalVectors(glm::vec3* pvec, glm::vec3* avec, glm::vec3* pnormalTry1, glm::vec3* pnormalTry2)
@@ -453,17 +454,17 @@ void GetNormalVector(const glm::vec3& vecSrc, glm::vec3& vecDst)
 
 void SetVectorCylind(glm::vec3* pvec, float rad, float sXY, float sZ)
 {
-	pvec->x = std::cos(rad) * sXY;
-	pvec->y = std::sin(rad) * sXY;
+	pvec->x = movetrig::cos(rad) * sXY;
+	pvec->y = movetrig::sin(rad) * sXY;
 	pvec->z = sZ;
 }
 
 void SetVectorSphere(glm::vec3* pvec, float radPan, float radTilt, float s)
 {
-	const float sinPan = std::sin(radPan);
-	const float cosPan = std::cos(radPan);
-	const float sinTilt = std::sin(radTilt);
-	const float cosTilt = std::cos(radTilt);
+	const float sinPan = movetrig::sin(radPan);
+	const float cosPan = movetrig::cos(radPan);
+	const float sinTilt = movetrig::sin(radTilt);
+	const float cosTilt = movetrig::cos(radTilt);
 
 	pvec->x = cosTilt * cosPan * s;
 	pvec->y = cosTilt * sinPan * s;
@@ -500,7 +501,7 @@ float RadBetweenVectors(glm::vec3* pvecStart, glm::vec3* pvecFinish, glm::vec3* 
 		-1.0f,
 		1.0f);
 
-	return std::acos(cosine);
+	return movetrig::acos(cosine);
 }
 
 void ConvertDeulToW(glm::vec3* peul, glm::vec3* pdeul, glm::vec3* pw)
@@ -636,15 +637,15 @@ void DecomposeRotateMatrixPanTilt(const glm::mat3* pmat, float* pradPan, float* 
 	// compose/decompose cycles rotate the camera by roughly 90 degrees per frame.
 	const glm::vec3& forward = (*pmat)[0];
 
-	*pradPan = std::atan2(forward.y, forward.x);
+	*pradPan = movetrig::atan2(forward.y, forward.x);
 
 	const float xyLength = std::sqrt(forward.x * forward.x + forward.y * forward.y);
-	*pradTilt = std::atan2(forward.z, xyLength);
+	*pradTilt = movetrig::atan2(forward.z, xyLength);
 }
 
 void CalcHeadingVector(float rad, glm::vec3* pvec)
 {
-	*pvec = glm::vec3(cosf(rad), sinf(rad), 0.0f);
+	*pvec = glm::vec3(movetrig::cos(rad), movetrig::sin(rad), 0.0f);
 }
 
 void FindClosestPointBetweenLineSegments(glm::vec3* pvecA, glm::vec3* pvecB, glm::vec3* pvecC, glm::vec3* pvecD, float* au, float* ps, glm::vec3* pnormal)
@@ -736,7 +737,7 @@ void DecomposeCylind(glm::vec3* pposEye, glm::vec3* pposCenter, float* prad, flo
 		dpos -= *pposCenter;
 
 	if (prad != nullptr)
-		*prad = RadNormalize(std::atan2(dpos.y, dpos.x));
+		*prad = RadNormalize(movetrig::atan2(dpos.y, dpos.x));
 
 	if (psXY != nullptr)
 		*psXY = glm::length(glm::vec2(dpos.x, dpos.y));

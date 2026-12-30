@@ -5,6 +5,7 @@
 #endif
 #include "hide.h"
 #include "render.h"
+#include "tv.h"
 #include "target.h"
 #include "sm.h"
 #include "actadj.h"
@@ -354,9 +355,11 @@ void CloneAlo(ALO* palo, ALO* paloBase)
 
 	ClearDl(&palo->dlChild);
 
-	palo->cpmrg = paloBase->cpmrg;
-	for (int i = 0; i < 4; ++i)
-		palo->apmrg[i] = paloBase->apmrg[i];
+	// Merge-group membership is live instance state. Group owners (ASEGA,
+	// WATER and FRZG) register the actual participating roots and remove those
+	// roots when the group retires. Copying the source's pointers does not
+	// register the clone, so source retraction leaves dangling memberships.
+	// Keep the new allocation's groups; its post-load instances add their own.
 
 	palo->sMRD = paloBase->sMRD;
 	palo->sCelBorderMRD = paloBase->sCelBorderMRD;
@@ -385,8 +388,8 @@ void CloneAlo(ALO* palo, ALO* paloBase)
 	palo->pclqRotSpring = paloBase->pclqRotSpring;
 	palo->pclqRotDamping = paloBase->pclqRotDamping;
 
-	palo->psmpaPos = paloBase->psmpaPos;
-	palo->psmpaRot = paloBase->psmpaRot;
+	palo->psmpaPos = paloBase->psmpaPos ? std::make_shared<SMPA>(*paloBase->psmpaPos) : nullptr;
+	palo->psmpaRot = paloBase->psmpaRot ? std::make_shared<SMPA>(*paloBase->psmpaRot) : nullptr;
 
 	if (paloBase->palox)
 		palo->palox = std::make_shared<ALOX>(*paloBase->palox);
@@ -400,9 +403,15 @@ void CloneAlo(ALO* palo, ALO* paloBase)
 	palo->sFastShadowRadius = paloBase->sFastShadowRadius;
 	palo->sFastShadowDepth = paloBase->sFastShadowDepth;
 	palo->fRealClock = paloBase->fRealClock;
-	palo->pfader = paloBase->pfader;
+	palo->pfader.reset();
+	if (paloBase->pfader)
+	{
+		palo->pfader = PfaderNew(palo);
+		palo->pfader->uAlpha = paloBase->pfader->uAlpha;
+		palo->pfader->duAlpha = paloBase->pfader->duAlpha;
+	}
 	palo->dtUpdatePause = paloBase->dtUpdatePause;
-	palo->pasegd = paloBase->pasegd;
+	palo->pasegd = paloBase->pasegd ? std::make_shared<ASEGD>(*paloBase->pasegd) : nullptr;
 
 	palo->sRadiusRenderSelf = paloBase->sRadiusRenderSelf;
 	palo->sRadiusRenderAll = paloBase->sRadiusRenderAll;
@@ -410,7 +419,7 @@ void CloneAlo(ALO* palo, ALO* paloBase)
 	palo->ficg = paloBase->ficg;
 	palo->cposec = paloBase->cposec;
 	palo->aposec = paloBase->aposec;
-	palo->pactrefCombo = paloBase->pactrefCombo;
+	palo->pactrefCombo = nullptr;
 	palo->pdlrFirst = paloBase->pdlrFirst;
 
 	palo->zons = paloBase->zons;
@@ -460,7 +469,10 @@ void CloneAlo(ALO* palo, ALO* paloBase)
 	}
 
 	if (paloBase->psfx)
+	{
 		palo->psfx = std::make_shared <SFX>(*paloBase->psfx);
+		palo->psfx->pamb = nullptr;
+	}
 
 	if (paloBase->pthrob)
 		palo->pthrob = std::make_shared <THROB>(*paloBase->pthrob);
@@ -820,6 +832,7 @@ void UpdateAloXfWorldHierarchy(ALO* palo)
 
 void UpdateAloHierarchy(ALO* palo, float dt)
 {
+    if (palo->presentationOnly) return;
 	if (palo->pvtalo->pfnUpdateAlo != nullptr
 #if defined(CANE_SAFEHOUSE)
 		&& !FShDebugSkipUpdate(palo)   // (the debug menu's noclip places it)
@@ -3676,6 +3689,7 @@ void PostAloLoad(ALO* palo)
 
 	// ASEG post-load callback
 	if (palo->pasegd != nullptr && (palo->pasegd->paseg != nullptr || palo->pasegd->oidAseg != OID_Nil))
+		if(!palo->presentationOnly)
 		PostSwCallback(palo->psw, (PFNMQ)PostAloLoadCallback, palo, MSGID_callback, nullptr);
 
 	PostGlobsetLoad(&palo->globset, palo);
@@ -3756,6 +3770,13 @@ void PostAloLoad(ALO* palo)
 	}
 
 	s_pdliFirst = dli.m_pdliNext;
+
+    // Portrait hierarchies finish their visual defaults locally. Clients do
+    // not drain the authoritative world's callback queue; leaving eyelid and
+    // glasses ASEG defaults there freezes these expressions indefinitely.
+    if(palo->presentationOnly && palo->pasegd &&
+        (palo->pasegd->paseg || palo->pasegd->oidAseg!=OID_Nil))
+        PostAloLoadCallback(palo,MSGID_callback,nullptr);
 
 }
 
@@ -4348,7 +4369,7 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 		else
 			rpl.ro.fDynamicLight = 0;
 
-		if (pglobi != nullptr && glob.fThreeWay == 1 && glob.fDynamic == 0 &&
+		if (!g_ptvRenderContext && pglobi != nullptr && glob.fThreeWay == 1 && glob.fDynamic == 0 &&
 			glob.pwarpGlob == nullptr &&
 			pglobi->cframeStaticLights < g_cframeStaticLightsInvalid)
 		{
@@ -4358,10 +4379,13 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 		if (glob.trlk == TRLK_Relight)
 		{
 			rpl.ro.trlk = TRLK_Relight;
+			if (!g_ptvRenderContext)
+			{
 			glob.trlk = TRLK_BakePending;
 
 			if (pglobi != nullptr)
 				pglobi->cframeStaticLights = g_cframe;
+			}
 		}
 		else if (glob.trlk == TRLK_BakePending)
 		{
@@ -4395,10 +4419,11 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 
 		// Surface and cel-border packets belong to independent render streams.
 		// A cel-only phase must never enter the ordinary DrawGlob submission path.
+		RouteTvPresentationPacket(&rpl, g_ptvRenderContext);
 		if (!FIsCelBorderRenderPhase(rpl.rp))
 			SubmitRpl(&rpl);
 
-		if (g_fRenderCelBorders > 0 && glob.csubcel > 0)
+		if (!rpl.presentationTv && g_fRenderCelBorders > 0 && glob.csubcel > 0)
 		{
 			float celAlpha = baseAlphaCel;
 
@@ -4457,7 +4482,8 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 		if (palo->pvtalo != nullptr && palo->pvtalo->pfnUpdateAloInfluences != nullptr)
 			palo->pvtalo->pfnUpdateAloInfluences(palo, pro);
 
-		if (!palo->apactPose.empty() && palo->globset.cpose > 0)
+		if (!palo->apactPose.empty() && palo->globset.cpose > 0
+        )
 		{
 			for (int ipose = 0; ipose < palo->globset.cpose; ++ipose)
 			{

@@ -88,6 +88,43 @@ int GetJetpackSize()
 void CloneJetpack(JETPACK* pjetpack, JETPACK* pjetpackBase)
 {
     ClonePo(pjetpack, pjetpackBase);
+    pjetpack->tJetpacks = pjetpackBase->tJetpacks;
+    pjetpack->radBody = pjetpackBase->radBody;
+    pjetpack->matBody = pjetpackBase->matBody;
+    pjetpack->prwm = pjetpackBase->prwm;
+    pjetpack->psm = pjetpackBase->psm;
+    pjetpack->paloTargetOrigin = pjetpackBase->paloTargetOrigin;
+    pjetpack->paloAimBasis = pjetpackBase->paloAimBasis;
+    pjetpack->paloAimLimit = pjetpackBase->paloAimLimit;
+    pjetpack->paloMovementBasis = pjetpackBase->paloMovementBasis;
+    pjetpack->paloBodyLeft = pjetpackBase->paloBodyLeft;
+    pjetpack->paloBodyRight = pjetpackBase->paloBodyRight;
+    pjetpack->paloBody = pjetpackBase->paloBody;
+    pjetpack->paloEffectBasis = pjetpackBase->paloEffectBasis;
+    pjetpack->pasegUnknown1 = pjetpackBase->pasegUnknown1;
+    pjetpack->pasegCharm = pjetpackBase->pasegCharm;
+    pjetpack->pasegDead = pjetpackBase->pasegDead;
+    pjetpack->fFlash = pjetpackBase->fFlash;
+    pjetpack->tFlash = pjetpackBase->tFlash;
+    pjetpack->tCharm = pjetpackBase->tCharm;
+    pjetpack->fCharmEnabled = pjetpackBase->fCharmEnabled;
+    pjetpack->tCharmPending = pjetpackBase->tCharmPending;
+    pjetpack->fCharmHeld = pjetpackBase->fCharmHeld;
+    pjetpack->paloJt = pjetpackBase->paloJt;
+    pjetpack->paloEffect = pjetpackBase->paloEffect;
+    pjetpack->uAimX = pjetpackBase->uAimX;
+    pjetpack->uAimY = pjetpackBase->uAimY;
+    pjetpack->duAimX = pjetpackBase->duAimX;
+    pjetpack->duAimY = pjetpackBase->duAimY;
+    pjetpack->radBodyX = pjetpackBase->radBodyX;
+    pjetpack->radBodyY = pjetpackBase->radBodyY;
+    pjetpack->dradBodyX = pjetpackBase->dradBodyX;
+    pjetpack->dradBodyY = pjetpackBase->dradBodyY;
+    std::copy(std::begin(pjetpackBase->apaloThruster),std::end(pjetpackBase->apaloThruster),std::begin(pjetpack->apaloThruster));
+    std::copy(std::begin(pjetpackBase->abl),std::end(pjetpackBase->abl),std::begin(pjetpack->abl));
+    // Mutable animation/blend instances are created by PostJetpackLoad.
+    pjetpack->pasegaCur=nullptr;pjetpack->psma=nullptr;pjetpack->pasegblDynamic=nullptr;
+    pjetpack->jpk=JETPACKS_Nil;pjetpack->fExitPending=0;
 }
 
 void PostJetpackLoad(JETPACK* pjetpack)

@@ -34,7 +34,8 @@ void InitDysh(DYSH* pdysh)
 	pdysh->shadowTex = 0;
 	pdysh->shadowLayer = -1;
 
-	g_dynamicTextureCount++;
+	// This counter measures submitted draws, not allocated shadow objects.
+	// Advancing it during a late actor spawn leaves empty render-list entries.
 }
 
 int GetDyshSize()
@@ -51,7 +52,7 @@ void CloneDysh(DYSH *pdysh, DYSH *pdyshBase)
 	// clone receives its own texture in SetDyshShadow.
 	pdysh->shadowTex = 0;
 	pdysh->shadowLayer = -1;
-	pdysh->pshadowGen = pdyshBase->pshadowGen;
+	pdysh->pshadowGen = nullptr;
 }
 
 void SetDyshShadow(DYSH *pdysh, SHADOW *pshadow)

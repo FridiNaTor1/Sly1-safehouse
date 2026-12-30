@@ -1,4 +1,5 @@
 #include "ruby.h"
+#include "playertarget.h"
 #include "boss.h"
 #include "game.h"
 #include "missile.h"
@@ -597,7 +598,7 @@ void UpdateRubySgs(RUBY* pruby)
         case 1264: 
         case 1267: 
         case 1270:
-        if (PO* ppoPlayer = PpoCur()) vecDirection = ppoPlayer->xf.posWorld - pruby->xf.posWorld;
+        if (PO* ppoPlayer = PpoNearestPlayer(pruby)) vecDirection = ppoPlayer->xf.posWorld - pruby->xf.posWorld;
         else { UpdateStepguardSgs(pruby); return; }
         break;
 
@@ -609,7 +610,7 @@ void UpdateRubySgs(RUBY* pruby)
             UpdateStepguardSgs(pruby);
             return;
         }
-        if (PO* ppoPlayer = PpoCur()) vecDirection = pruby->xf.posWorld - ppoPlayer->xf.posWorld;
+        if (PO* ppoPlayer = PpoNearestPlayer(pruby)) vecDirection = pruby->xf.posWorld - ppoPlayer->xf.posWorld;
         else { UpdateStepguardSgs(pruby); return; }
             break;
 

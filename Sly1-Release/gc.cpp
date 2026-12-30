@@ -1,21 +1,19 @@
 #include "gc.h"
+#include <algorithm>
 
 void CGc::Startup()
 {
     m_cpsidebagRoot = 0;
     m_cpframeRoot = 0;
+    m_apframeRoot.clear();
+    m_apsidebagRoot.clear();
 }
 
 void CGc::AddRootFrame(CFrame* pframe)
 {
-    for (int i = 0; i < m_cpframeRoot; i++)
-    {
-        if (m_apframeRoot[i] == pframe)
-            return;
-    }
-
-    m_apframeRoot[m_cpframeRoot] = pframe;
-    m_cpframeRoot++;
+    if (!pframe || std::find(m_apframeRoot.begin(),m_apframeRoot.end(),pframe)!=m_apframeRoot.end()) return;
+    m_apframeRoot.push_back(pframe);
+    m_cpframeRoot=static_cast<int>(m_apframeRoot.size());
 }
 
 void CGc::AddRootSidebag(CSidebag* pSidebag)
@@ -23,23 +21,15 @@ void CGc::AddRootSidebag(CSidebag* pSidebag)
 	if (pSidebag == nullptr)
 		return;
 
-	for (int i = 0; i < m_cpsidebagRoot; ++i)
-	{
-		if (m_apsidebagRoot[i] == pSidebag)
-			return;
-	}
-
-	if (m_cpsidebagRoot < 128)
-		m_apsidebagRoot[m_cpsidebagRoot++] = pSidebag;
+	if (std::find(m_apsidebagRoot.begin(),m_apsidebagRoot.end(),pSidebag)!=m_apsidebagRoot.end()) return;
+	m_apsidebagRoot.push_back(pSidebag);
+	m_cpsidebagRoot=static_cast<int>(m_apsidebagRoot.size());
 }
 
 void CGc::ShutDown()
 {
-    for (auto& p : m_apframeRoot)
-        p = nullptr;
-
-    for (auto& p : m_apsidebagRoot)
-        p = nullptr;
+    m_apframeRoot.clear();m_cpframeRoot=0;
+    m_apsidebagRoot.clear();m_cpsidebagRoot=0;
 
     for (auto& p : m_apframeStack)
         p = nullptr;

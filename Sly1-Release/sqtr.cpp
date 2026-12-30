@@ -6,6 +6,7 @@ void ClearSqtrm(SQTRM* psqtrm)
 {
     psqtrm->isqtrMic = 0;
     psqtrm->isqtrMac = 0;
+    psqtrm->previousPoseValid = false;
 }
 
 void UpdateSqtrm(SQTRM* psqtrm, glm::vec3* ppos, glm::mat3* pmat, float swExtra, float dt)
@@ -192,6 +193,7 @@ void UpdateSqtrm(SQTRM* psqtrm, glm::vec3* ppos, glm::mat3* pmat, float swExtra,
 
     psqtrm->posPrev = posCurrent;
     psqtrm->matPrev = matCurrent;
+    psqtrm->previousPoseValid = true;
 }
 
 void RenderSqtrm(SQTRM* psqtrm, CM* pcm)
