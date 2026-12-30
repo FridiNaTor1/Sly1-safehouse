@@ -1,5 +1,6 @@
 #include "basic.h"
 #include "gc.h"
+#include <atomic>
 #include <cstdint>
 #include <new>
 
@@ -8,19 +9,33 @@ void GetBasicCid(BASIC* pbasic, CID* pcid)
 	*pcid = pbasic->pvtbasic->cid;
 }
 
+// A class and all it derives from, one bit each. The game asks this many thousand times a picture, so the way up is
+// walked once for every class. (Every translation unit has its own copy of the tables above; the class id is the same.)
+constexpr unsigned CCID = 192;
+static_assert(CID_SMA < CCID);
+struct ANCESTORS
+{
+    std::atomic<bool> fKnown{false};
+    std::atomic<std::uint64_t> agrf[CCID / 64]{};
+};
+static ANCESTORS s_aancestors[CCID];
+
 bool FIsBasicDerivedFrom(const BASIC* basic, CID cid)
 {
-    if (!basic) return false;
+    if (!basic || !basic->pvtbasic) return false;
 
-    VTBASIC *pvt = basic->pvtbasic;
+    const VTBASIC *pvt = basic->pvtbasic;
+    if (pvt->cid == cid) return true;
+    if ((unsigned)pvt->cid >= CCID || (unsigned)cid >= CCID) return false;
 
-    while (pvt) {
-        if (pvt->cid == cid) 
-            return true;
-
-        pvt = (VTBASIC*)pvt->pvtSuper;
+    ANCESTORS& ancestors = s_aancestors[pvt->cid];
+    if (!ancestors.fKnown.load(std::memory_order_acquire)) {
+        for (; pvt; pvt = (const VTBASIC*)pvt->pvtSuper)
+            if ((unsigned)pvt->cid < CCID)
+                ancestors.agrf[pvt->cid / 64].fetch_or(std::uint64_t(1) << (pvt->cid % 64), std::memory_order_relaxed);
+        ancestors.fKnown.store(true, std::memory_order_release);
     }
-    return false;
+    return ancestors.agrf[cid / 64].load(std::memory_order_relaxed) >> (cid % 64) & 1;
 }
 
 void EnsureBasicSidebag(BASIC* pbasic)
