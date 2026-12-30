@@ -9,10 +9,15 @@
 //   clues           every clue bottle of the level collected
 //   grfls=HEX       the level's progress flags in the save or'ed with HEX (2 key, 4 vault, 8 sprint; a warp to the
 //                   same level then loads it so)
+//   bottles         every clue bottle of the level taken as the player takes it (clues only counts them)
 //   coin=N          N coins collected, one after the other, as when they reach the counter
 //   vault           the level's vault opened, as by its combination
 //   gsvault=HEX     the save's vault flags (GRFVAULT) or'ed with HEX
 //   world=N         world N (0-5) complete, as by its boss's defeat
+//   save=N          the running game saved into slot N (1-4)
+//   reload=N        slot N read again from its file, as after a cloud save was downloaded into it
+//   loadmenu        the Load Game menu opened (it shows every slot)
+//   load=N          slot N loaded, as when it is chosen there
 //   objs=CID        every object of a class (decimal CID) logged: oid, position, the class's own state
 //   charm           a charm awarded (CreateSwCharm: it swirls towards the bracelet)
 //   charmrace       ProjectCane #57: what a level door does to a swirling / sticking charm when it fires inside the
@@ -45,7 +50,9 @@
 #include "../credit.h"
 #include "../game.h"
 #include "../po.h"
+#include "../prompt.h"
 #include "../pzo.h"
+#include "../save.h"
 #include "../sm.h"
 #include "../sound.h"
 #include "../ui.h"
@@ -178,10 +185,14 @@ bool ShTestStep(const std::string& action, const std::string& arg)
 		if (g_plsCur != nullptr) g_plsCur->grfls = static_cast<FLS>(g_plsCur->grfls | std::strtol(arg.c_str(), nullptr, 16));
 		std::printf("test: grfls 0x%X\n", g_plsCur != nullptr ? unsigned(g_plsCur->grfls) : 0u);
 	}
+	else if (action == "bottles")
+	{
+		for (LO* plo : AploOfCid(CID_CLUE)) static_cast<CLUE*>(plo)->pvtsprize->pfnCollectSprize(static_cast<CLUE*>(plo));
+	}
 	else if (action == "coin")
 	{
 		const std::vector<LO*> aplo = AploOfCid(CID_COIN);
-		for (int i = std::atoi(arg.c_str()); i > 0 && !aplo.empty(); --i) OnCoinSmack(reinterpret_cast<COIN*>(aplo.front()));
+		for (int i = std::atoi(arg.c_str()); i > 0 && !aplo.empty(); --i) OnCoinSmack(static_cast<COIN*>(aplo.front()));
 		std::printf("test: coins %d (%d coin objects)\n", g_pgsCur->ccoin, int(aplo.size()));
 	}
 	else if (action == "vault")
@@ -197,6 +208,26 @@ bool ShTestStep(const std::string& action, const std::string& arg)
 	else if (action == "world")
 	{
 		if (const int i = std::atoi(arg.c_str()); i >= 0 && i < GAMEWORLD_Max) SetWorldComplete(static_cast<GAMEWORLD>(i));
+	}
+	else if (action == "save" || action == "load" || action == "reload")
+	{
+		const int slot = std::atoi(arg.c_str()) - 1;
+		if (slot < 0 || slot >= SAVE_SLOT_COUNT) return true;
+		int fOk = 1;
+		if (action == "reload")
+			ShReloadSaveSlot(&g_saveData, slot);
+		else
+		{
+			g_saveData.pgsCurrentSave = &g_saveData.saveData[slot];
+			fOk = action == "save" ? SaveCurrentGameToDisk(&g_saveData) : LoadCurrentSave(&g_saveData);
+			if (action == "load" && fOk) SetPrompt(&g_prompt, PRP_Basic, PRK_Nil), ReloadCurrentLevel();
+		}
+		std::printf("test: %s slot %d: %s\n", action.c_str(), slot + 1, fOk ? "done" : "failed");
+	}
+	else if (action == "loadmenu")
+	{
+		SetSaveManagerState(&g_saveData, SAVE_MENU_STATE_Selecting);
+		SetPrompt(&g_prompt, PRP_Basic, PRK_MemcardChooseLoadSlot);
 	}
 	else if (action == "objs")
 	{
