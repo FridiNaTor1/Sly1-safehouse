@@ -4,6 +4,7 @@
 #include <vector>
 #ifdef CANE_MULTIPLAYER
 #include "network/authority.h"
+#include "network/engine.h"
 #include "network/custom_map_rest.h"
 #include "network/custom_map_runtime.h"
 #include "network/owner_locks.h"
@@ -233,6 +234,10 @@ void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
     ownedRoots.clear();partners.clear();
     const auto ownedRoot=[](const SO* pso){return std::find(ownedRoots.begin(),ownedRoots.end(),pso)!=ownedRoots.end();};
 #ifdef CANE_MULTIPLAYER
+    // Which of two bodies asks for their contacts: at the host of an online level the older one, and not whichever
+    // the memory happened to put first
+    const bool byAge=cane::coop::onlineHost();
+    const auto before=[byAge](const SO* a,const SO* b){return byAge ? a->worldNumber<b->worldNumber : a<b;};
     if (owned)
     {
         for (OXA* poxa = psw->poxaAlloc; poxa != nullptr; poxa = poxa->poxaNext)
@@ -246,6 +251,8 @@ void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
                 for (OX* pox = pso->poxa->pox; pox != nullptr; pox = pox->poxNext)
                     partners[pox->psoOther].push_back(pox->poxOther);
     }
+#else
+    const auto before=[](const SO* a,const SO* b){return a<b;};
 #endif
 
     for (SO* pso = psw->dlBusySo.psoFirst; pso != nullptr; pso = pso->dleBusySo.psoNext)
@@ -277,7 +284,7 @@ void RecalcSwXpAllForOwner(SW* psw, int fCenterXp,bool (*owned)(ALO*))
             // to this side. Only unrelated inner pairs may be deferred.
             if(foreign && !ownedRoot(psoOther)) continue;
 
-            if (psoOther < pso && psoOther->grfpvaXpValid != 7 && psoOther->fBusy)
+            if (before(psoOther, pso) && psoOther->grfpvaXpValid != 7 && psoOther->fBusy)
                 continue;
 
             if (psoOther->fNoXpsAll)
