@@ -1,6 +1,7 @@
 #ifdef CANE_MULTIPLAYER
 #include "network/players.h"
 #include "network/engine.h"
+#include "network/authority.h"
 #endif
 #include "so.h"
 #ifdef CANE_MULTIPLAYER
@@ -1281,6 +1282,11 @@ int FIgnoreSoIntersection(SO* pso, SO* psoOther)
 #ifdef CANE_MULTIPLAYER
     if (cane::coop::teammates(pso, psoOther) && !cane::coop::onlineRacingCollision(pso,psoOther) &&
         !FOccupiedBarrelPlayers(pso,psoOther)) return 1;
+    // A guest only sees the host's darts and missiles, as with bullets. The
+    // host resolves the hit with the real weights; in a guest's own step
+    // everything foreign is as heavy as the world and would fling them away.
+    if (cane::coop::onlineReplicaActive()) for (auto* shot : {pso,psoOther})
+        if ((FIsBasicDerivedFrom(shot,CID_DART) || FIsBasicDerivedFrom(shot,CID_MISSILE)) && !cane::coop::playerOwner(shot)) return 1;
 #endif
 	if (pso->fIgnoreLocked || pso->fLockedAll)
 	{

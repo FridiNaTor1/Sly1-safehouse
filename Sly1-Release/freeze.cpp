@@ -23,7 +23,10 @@ void MergeSwGroup(SW* psw, MRG* pmrg)
 {
     int ipaloFirst = 0;
 
-    while (ipaloFirst < pmrg->apalo.size() && !FIsLoInWorld(pmrg->apalo[ipaloFirst]))
+    // A clip's group holds what were roots when it began. One that is carried
+    // since then (a barrel somebody got into) has no freeze group of its own.
+    while (ipaloFirst < pmrg->apalo.size() &&
+        (!FIsLoInWorld(pmrg->apalo[ipaloFirst]) || !pmrg->apalo[ipaloFirst]->paloFreezeRoot))
         ++ipaloFirst;
 
     if (ipaloFirst >= pmrg->apalo.size())
@@ -35,7 +38,7 @@ void MergeSwGroup(SW* psw, MRG* pmrg)
     {
         ALO* palo = pmrg->apalo[ipalo];
 
-        if (FIsLoInWorld(palo))
+        if (FIsLoInWorld(palo) && palo->paloFreezeRoot)
             MergeSwFreezeGroups(psw, paloFreezeRootBase, palo->paloFreezeRoot);
     }
 }
