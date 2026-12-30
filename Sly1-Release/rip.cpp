@@ -1,6 +1,7 @@
 #include "rip.h"
 #include "brx.h"
 #ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
 #include "network/authority.h"
 #endif
 #include "droplet.h"
@@ -1010,7 +1011,11 @@ void RenderRip(RIP* prip, CM* pcm)
 		pmat = &matWarp;
 	}
 
-	if (!FRenderRipPosMat(prip, pcm, ppos, pmat))
+	if (!FRenderRipPosMat(prip, pcm, ppos, pmat)
+#ifdef CANE_MULTIPLAYER
+	    && !cane::coop::onlineHost()   // (the host's picture is one of many: it takes nothing out of the world)
+#endif
+	    )
 		RemoveRip(prip);
 }
 

@@ -1,4 +1,7 @@
 #include "glint.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/engine.h"
+#endif
 
 void InitGlint(GLINT* pglint, glm::vec3* ppos, float gScale, SO* psoTouch)
 {
@@ -20,6 +23,10 @@ void RenderGlint(GLINT* pglint, CM* pcm)
 
     if (!SphereInFrustum(pcm->frustum, pos, pglint->paloRender->sRadiusRenderAll))
     {
+#ifdef CANE_MULTIPLAYER
+        // The host's picture is one of many: what it does not show stays in the world until its time is over
+        if (cane::coop::onlineHost()) return;
+#endif
         RemoveRip(pglint);
         return;
     }
