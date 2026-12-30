@@ -3,6 +3,7 @@
 #if defined(CANE_TROPHIES)
 #include <safehouse/trophies.h>
 #include <safehouse/platform.h>
+#include <safehouse/touch_page.h>
 
 #include "../binoc.h"
 #include "../clock.h"
@@ -228,6 +229,17 @@ void ShUpdateTrophyPage(JOY* pjoy)
 	in.clicked = FMouseLeftPressed();
 	in.held = FMouseBindingHeld(MouseBindingFromButton(0));
 	in.wheel = MouseWheelNotches();
+	// (the finger on a phone: the picture's place in the window is centred, as the mouse's: mouseinput.cpp)
+	const int dxWindow = static_cast<int>(g_gl.presentWidth) + 2 * static_cast<int>(g_gl.presentX), dyWindow = static_cast<int>(g_gl.presentHeight) + 2 * static_cast<int>(g_gl.presentY);
+	if (const auto finger = cane::touch::TakePageFinger(dxWindow, dyWindow); finger.any)
+	{
+		in.pointer = true;
+		in.x = finger.x - g_gl.presentX;
+		in.y = finger.y - g_gl.presentY;
+		in.moved = finger.moved;
+		in.held = finger.held;
+		in.clicked = finger.clicked;
+	}
 	const trophies::page::Did did = trophies::page::Update(std::min(g_clock.dtReal, 0.1f), in);
 	for (int b = 0; b < BTN_MAX; ++b)   // (nothing else reaches the menu under the page)
 		pjoy->SetHandled(static_cast<JOY_BUTTON>(b));

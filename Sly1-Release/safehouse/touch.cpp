@@ -10,6 +10,7 @@
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include "skipcut.h"
+#include "trophies.h"
 #include "../prompt.h"
 #include "../ui.h"
 #endif
@@ -63,6 +64,10 @@ void ShUpdateTouchContext()
 		default:
 			break;
 		}
+#if defined(CANE_TROPHIES)
+	if (FShTrophyPageOpen())   // (a finger beside the buttons is the page's)
+		context = TouchContext::Page;
+#endif
 	s_touchCinematic = context == TouchContext::Cinematic;
 	cane::mobile::setTouchContext(context);
 #endif
