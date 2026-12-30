@@ -1368,8 +1368,13 @@ void SetPromptPrk(PROMPT* pprompt)
 
         const RESPD& responseData = s_arespd[response];
         float itemWidth = 0.0f;
+#ifdef CANE_MULTIPLAYER
+        const bool ownText = cane::coop::onlineMenuLabel(response) != nullptr; // a session's own words are longer
+#else
+        const bool ownText = false;
+#endif
 
-        if (responseData.cpchz <= 0 || responseData.apchz == nullptr)
+        if (ownText || responseData.cpchz <= 0 || responseData.apchz == nullptr)
         {
             CRichText text(const_cast<char*>(AchzFromRespk(response)), pprompt->pfont);
             itemWidth = text.Dx();
@@ -2770,7 +2775,13 @@ void UpdatePromptActive(PROMPT* pprompt, JOY* pjoy)
         levelId == 1282 ||
         levelId == 1284;
 
-    const bool showGameplayCounters = prk == PRK_PauseMenu && !isHudExcludedLevel;
+#ifdef CANE_MULTIPLAYER
+    // Prop Hunt has no clues, keys and lives, and its longer menu reaches where the counters are.
+    const bool showCampaign = !cane::coop::onlinePropHuntActive();
+#else
+    const bool showCampaign = true;
+#endif
+    const bool showGameplayCounters = prk == PRK_PauseMenu && !isHudExcludedLevel && showCampaign;
 
     if (showGameplayCounters)
     {
@@ -2788,7 +2799,7 @@ void UpdatePromptActive(PROMPT* pprompt, JOY* pjoy)
     }
 
     const bool showPercentCompletion =
-        prk == PRK_PauseMenu ||
+        (prk == PRK_PauseMenu && showCampaign) ||
         prk == PRK_MemcardChooseSaveSlot ||
         prk == PRK_MemcardChooseLoadSlot;
 
