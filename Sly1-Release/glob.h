@@ -274,6 +274,10 @@ struct SUBGLOB
 	// is multiplied with. 0 = none.
 	GLuint glLightMap = 0;
 	glm::vec4 rgbaLightMap{1.0f};
+	// The texture's alpha says how much of it shines by itself, in this colour (with a light map: rgbaLightMap's alpha is
+	// how brightly).
+	bool fAlphaGlows = false;
+	glm::vec4 rgbaGlow{1.0f};
 #endif
 };
 

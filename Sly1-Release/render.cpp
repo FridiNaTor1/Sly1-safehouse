@@ -1648,8 +1648,13 @@ void DrawGlob(RPL* prpl)
 					{
 						glstate::BindTextureUnit(0, GL_TEXTURE_2D, sub.glLightMap);
 						glActiveTexture(GL_TEXTURE0);
-						pdrawgl->projectedVolumeFinalPass = 3;
+						pdrawgl->projectedVolumeFinalPass = sub.fAlphaGlows ? 5 : 3;
 						pdrawgl->projectedVolumeColor = sub.rgbaLightMap;
+					}
+					else if (sub.fAlphaGlows)
+					{
+						pdrawgl->projectedVolumeFinalPass = 4;
+						pdrawgl->projectedVolumeColor = sub.rgbaGlow;
 					}
 #endif
 				}

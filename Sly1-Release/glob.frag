@@ -206,6 +206,16 @@ void DrawOneWay()
     // A converted map's light, a picture of its own (SUBGLOB::glLightMap); never with the game's own data.
     if (projectedVolumeFinalPass == 3)
         FragColor.rgb = (texture(ambientMap, vertexColor.rg).rgb * diffuseTex.rgb) * projectedVolumeColor.rgb * op.darken;
+    else if (projectedVolumeFinalPass == 4 || projectedVolumeFinalPass == 5)
+    {
+        // Its alpha is how much of it shines by itself (SUBGLOB::fAlphaGlows), without and with such a picture.
+        vec3 light = projectedVolumeFinalPass == 5
+            ? mix(texture(ambientMap, vertexColor.rg).rgb, vec3(projectedVolumeColor.a), diffuseTex.a) * projectedVolumeColor.rgb
+            : mix(vertexColor.rgb, projectedVolumeColor.rgb, diffuseTex.a);
+        FragColor.rgb = light * diffuseTex.rgb * op.darken;
+        diffuseTex.a = 1.0;
+        projectedVolumeColor.a = 1.0;
+    }
     else
 #endif
     FragColor.rgb = (vertexColor.rgb * diffuseTex.rgb) * projectedVolumeColor.rgb * op.darken;
