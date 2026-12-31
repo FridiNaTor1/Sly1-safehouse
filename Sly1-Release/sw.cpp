@@ -411,7 +411,7 @@ void ProcessSwSpliceScheduledCallbacks(SW* psw, float dt)
 				if (avatar && found->second.lifetime == cane::coop::playerCallbackLifetime(found->second.initiator)) actor = avatar;
 				s_scheduledInitiators.erase(found);
 			}
-			cane::coop::PlayerContext owner(actor);
+			cane::coop::ScriptScope owner(actor);
 		refRet = RefEval(pcallback->m_ppairNext.get(), psw->pframe.get());
 		}
 #else

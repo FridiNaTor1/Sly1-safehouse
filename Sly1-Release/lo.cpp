@@ -538,9 +538,8 @@ void PostSpliceEventCallback(LO* plo, SYMID symidEvent, void* pvarg)
 		return;
 
 #ifdef CANE_MULTIPLAYER
-    // Execute one authored update, including its native pool/cooldown logic.
-    // With no eligible replacement, keep its original callback and timing.
-    cane::coop::PlayerContext proximityScope(cane::coop::onlineProximityPlayer(plo,symidEvent,pproc));
+    // The script knows one player: this callback settles which one it is.
+    cane::coop::ScriptScope script(plo,symidEvent,pproc,static_cast<CPair*>(pvarg));
 #endif
 
 	auto pframeCall = PframeNew();

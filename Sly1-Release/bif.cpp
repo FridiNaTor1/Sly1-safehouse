@@ -2866,6 +2866,9 @@ CRef RefOpFindNearestObjects(int argc, CRef* argv, CFrame* pframe)
 
 CRef RefOpFindPlayerObject(int argc, CRef* argv, CFrame* pframe)
 {
+#ifdef CANE_MULTIPLAYER
+    cane::coop::ScriptScope::lookUpPlayer();
+#endif
     return RefFromBasic(reinterpret_cast<BASIC*>(PpoCur()));
 }
 

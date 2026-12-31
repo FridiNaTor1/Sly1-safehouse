@@ -1116,6 +1116,9 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
             receiver,
             argumentCount,
             operands);
+#ifdef CANE_MULTIPLAYER
+        if (argumentCount == 1) cane::coop::ScriptScope::askVolume(*method, list, pframe, ret);
+#endif
 
     }
     else if (refOperator.m_tagk == TAGK_Bifk)
