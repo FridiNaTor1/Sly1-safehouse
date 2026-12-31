@@ -1,9 +1,61 @@
 #include "frame.h"
+#include <vector>
 
+
+namespace
+{
+// Every frame there is, in a ring. A procedure defined in a frame holds that
+// frame and is held by it, so counting owners alone never frees one.
+struct KnownFrame : CFrame
+{
+    static inline KnownFrame* first = nullptr;
+    KnownFrame* before = nullptr;
+    KnownFrame* next = nullptr;
+
+    KnownFrame() : CFrame()
+    {
+        next = first;
+        if (first != nullptr)
+            first->before = this;
+        first = this;
+    }
+
+    ~KnownFrame()
+    {
+        if (next != nullptr)
+            next->before = before;
+        (before != nullptr ? before->next : first) = next;
+    }
+
+    KnownFrame(const KnownFrame&) = delete;
+    KnownFrame& operator=(const KnownFrame&) = delete;
+};
+}
 
 std::shared_ptr <CFrame> PframeNew()
 {
-    return std::make_shared <CFrame>();
+    return std::make_shared <KnownFrame>();
+}
+
+void FreeFrames()
+{
+    std::vector<std::shared_ptr<CFrame>> frames;
+    for (auto* frame = KnownFrame::first; frame != nullptr; frame = frame->next)
+        if (auto owner = frame->weak_from_this().lock())
+            frames.push_back(std::move(owner));
+
+    for (const auto& frame : frames)
+    {
+        for (int i = 0; i < frame->m_cvarb && i < 64; ++i)
+            frame->m_avarb[i].ref = CRef{};
+        frame->m_cvarb = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            frame->m_apframeParent[i] = nullptr;
+            frame->m_apframeParentOwner[i].reset();
+        }
+        frame->m_cpframeParent = 0;
+    }
 }
 
 void CFrame::RefAddBinding(SYMID symid, CRef* pref)
