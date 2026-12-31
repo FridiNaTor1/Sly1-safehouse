@@ -394,6 +394,15 @@ class ALO : public LO
 	// descendants.
 	mutable unsigned long long ownershipEpoch = 0;
 	mutable unsigned char ownershipMemo = 0;
+	// Its number between the players' machines (ReplicaWorld::entityId). A clone is somebody else.
+	struct ENTITYMEMO
+	{
+		alignas(8) unsigned long long value = 0;
+		ENTITYMEMO() = default;
+		ENTITYMEMO(const ENTITYMEMO&) {}
+		ENTITYMEMO& operator=(const ENTITYMEMO&) { return *this; }
+	};
+	mutable ENTITYMEMO entityMemo;
 #endif
 };
 
