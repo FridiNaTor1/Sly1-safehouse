@@ -130,6 +130,9 @@ void RemergeSwObjects(SW* psw)
 
 void RefreezeSwObjects(SW* psw)
 {
+#ifdef CANE_MULTIPLAYER
+    if (cane::coop::playersActive()) cane::coop::refreshSceneActors(psw);
+#endif
     for (ALO* freezeRoot = psw->dlMRD.paloFirst; freezeRoot != nullptr; freezeRoot = freezeRoot->dleMRD.paloNext)
     {
         if (freezeRoot->paloFreezeRoot != freezeRoot)
