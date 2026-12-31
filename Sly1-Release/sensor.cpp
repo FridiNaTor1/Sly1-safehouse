@@ -590,6 +590,35 @@ void UpdateBusyLasenSenseTimes()
 	g_fLasenBusyListChange = 0;
 }
 
+#ifdef CANE_MULTIPLAYER
+// How long each beam is, as RenderLasenSelf notes it for the beam's retreat: at the host whether anybody looks at it or not
+static void MeasureLasen(LASEN* plasen)
+{
+	const SENSORS sensors = plasen->sensors;
+	if (sensors < SENSORS_SenseEnabling || sensors == SENSORS_SenseDisabling || sensors > SENSORS_DamageTriggered)
+		return;
+	for (int ibeam = 0; ibeam < plasen->clbeam; ++ibeam)
+	{
+		LBEAM* plbeam = &plasen->albeam[ibeam];
+		CRV* pcrv = plbeam->pshape->pcrv.get();
+		const float extent = SCalcLasenShapeExtent(plasen, plbeam);
+		int ccv = pcrv->ccv;
+		if (plbeam->psoHit != nullptr) ccv = std::min(ccv, plbeam->iposHit + 2);
+		float drawn = 0.0f;
+		glm::vec3 posPrev(0.0f);
+		for (int i = 0; i < ccv; ++i)
+		{
+			glm::vec3 pos;
+			ConvertAloPos(plasen, nullptr, &pcrv->mpicvpos[i], &pos);
+			if (plbeam->psoHit != nullptr && i == plbeam->iposHit + 1) pos = plbeam->posHit;
+			if (i > 0) drawn = std::min(extent, drawn + glm::length(pos - posPrev));
+			posPrev = pos;
+		}
+		plbeam->sShapeLast = drawn;
+	}
+}
+#endif
+
 void UpdateLasen(LASEN* plasen, float dt)
 {
 #if defined(CANE_SAFEHOUSE)
@@ -668,6 +697,9 @@ void UpdateLasen(LASEN* plasen, float dt)
 		plasen->pvtlasen->pfnSenseLasen(plasen, &sensors);
 
 	plasen->pvtlasen->pfnSetLasenSensors(plasen, sensors);
+#ifdef CANE_MULTIPLAYER
+	if (cane::coop::onlineHost()) MeasureLasen(plasen);
+#endif
 }
 
 void FreezeLasen(LASEN* plasen, int fFreeze)
@@ -796,6 +828,9 @@ void RenderLasenSelf(LASEN* plasen, CM* pcm, RO* pro)
 		}
 
 		// --- Update sShapeLast with the same state-machine behavior as original ---
+#ifdef CANE_MULTIPLAYER
+		if (cane::coop::onlineHost()) continue; // (the step did it, MeasureLasen)
+#endif
 		sensors = plasen->sensors;
 
 		if (sensors < SENSORS_SenseEnabling) {

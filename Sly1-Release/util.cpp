@@ -1,3 +1,11 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/world_random.h"
+#define WORLD_RANDOM() cane::coop::worldRandom()
+#define WORLD_RANDOM_MAX cane::coop::worldRandomMax()
+#else
+#define WORLD_RANDOM() rand()
+#define WORLD_RANDOM_MAX RAND_MAX
+#endif
 #include "util.h"
 #include <math.h>
 
@@ -139,7 +147,7 @@ int NRandInRange(int nLow, int nHigh)
 {
 	if (nLow != nHigh)
 	{
-		int nRand = rand() % 0x95675;
+		int nRand = WORLD_RANDOM() % 0x95675;
 		return nLow + nRand % ((nHigh - nLow) + 1);
 	}
 	return nLow;
@@ -154,7 +162,7 @@ float GRandInRange(float gLow, float gHigh)
 		return gLow;
 	}
 
-	t = (float)rand() / ((float)RAND_MAX + 1.0f);
+	t = (float)WORLD_RANDOM() / ((float)WORLD_RANDOM_MAX + 1.0f);
 
 	return gLow + (gHigh - gLow) * t;
 }

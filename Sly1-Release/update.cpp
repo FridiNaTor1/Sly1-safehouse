@@ -4,6 +4,13 @@
 #include "water.h"
 #endif
 #include "update.h"
+#ifdef CANE_MULTIPLAYER
+#include "network/world_random.h"
+// Each root object draws its own random numbers (network/world_random.h)
+#define WORLD_TURN(object, pass) cane::coop::worldTurn((object) != nullptr ? (object)->worldNumber : 0, pass)
+#else
+#define WORLD_TURN(object, pass) ((void)0)
+#endif
 #include "so.h"
 #include "bbmark.h"
 #include "po.h"
@@ -210,7 +217,7 @@ void UpdateSwRealClock(SW* psw, float dt)
 #ifdef CANE_MULTIPLAYER
         if (!palo->customMapResting && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(palo)))
 #endif
-        UpdateAloHierarchy(palo, dt);
+        { WORLD_TURN(palo, 1); UpdateAloHierarchy(palo, dt); }
 
         palo = static_cast<ALO*>(*dli.m_ppv);
     }
@@ -229,7 +236,7 @@ void UpdateSwRealClock(SW* psw, float dt)
 #ifdef CANE_MULTIPLAYER
             && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(pasega->paloRoot))
 #endif
-            ) UpdateAsega(pasega, dt);
+            ) { WORLD_TURN(pasega->paloRoot, 2); UpdateAsega(pasega, dt); }
 
         pasega = static_cast<ASEGA*>(*dli.m_ppv);
     }
@@ -315,7 +322,7 @@ void UpdateSwObjects(SW* psw, float dt)
 #ifdef CANE_MULTIPLAYER
         if (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(palo))
 #endif
-        UpdateAloHierarchy(palo, dt);
+        { WORLD_TURN(palo, 3); UpdateAloHierarchy(palo, dt); }
         palo = static_cast<ALO*>(*dli.m_ppv);
     }
 
@@ -343,7 +350,7 @@ void UpdateSwObjects(SW* psw, float dt)
 #ifdef CANE_MULTIPLAYER
             && (!cane::coop::onlineOwnedSimulationTick() || cane::coop::onlineOwnedMovementActor(pasega->paloRoot))
 #endif
-            ) UpdateAsega(pasega, dt);
+            ) { WORLD_TURN(pasega->paloRoot, 4); UpdateAsega(pasega, dt); }
         pasega = static_cast<ASEGA*>(*dli.m_ppv);
     }
 
@@ -363,6 +370,7 @@ void UpdateSwObjects(SW* psw, float dt)
 
     s_pdliFirst = dli.m_pdliNext;
 
+	WORLD_TURN(static_cast<LO*>(nullptr), 5);
 	FireSwTimedExplodeStyles(psw);
 	ProcessSwCallbacks(psw);
 }

@@ -1,3 +1,11 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/world_random.h"
+#define WORLD_RANDOM() cane::coop::worldRandom()
+#define WORLD_RANDOM_MAX cane::coop::worldRandomMax()
+#else
+#define WORLD_RANDOM() std::rand()
+#define WORLD_RANDOM_MAX RAND_MAX
+#endif
 #include "bif.h"
 #ifdef CANE_MULTIPLAYER
 #include "network/players.h"
@@ -281,7 +289,7 @@ namespace
 
     static float RandomFloat01()
     {
-        return static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
+        return static_cast<float>(WORLD_RANDOM()) / static_cast<float>(WORLD_RANDOM_MAX);
     }
 
     // =====================================================

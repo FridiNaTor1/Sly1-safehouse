@@ -1,3 +1,6 @@
+#ifdef CANE_MULTIPLAYER
+#include "network/world_random.h"
+#endif
 #include "emitter.h"
 #include "blip.h"
 #include "shape.h"
@@ -1804,6 +1807,10 @@ static void UpdateEmitterInternal(EMITTER* pemitter, float dt, bool presentation
 	}
 
 	emitter_is_relevant:
+#ifdef CANE_MULTIPLAYER
+	// Whether a particle is wanted depends on who looks: it takes no number of the world's
+	const cane::coop::PictureDraws particles;
+#endif
 
 	if (FPausedEmitter(pemitter) != 0) {
 		return;
