@@ -9,6 +9,7 @@ layout(early_fragment_tests) in;
 #define FOG_NONE 0
 #define FOG_PS2  1
 #define FOG_PS3  2
+#define FOG_MAP  3   // a converted map's, by the depth of each pixel
 
 #ifdef CANE_MULTIPLAYER
 #define MAX_OBJECT_SHADOWS 32   // (a party standing on one floor piece)
@@ -371,5 +372,17 @@ float SampleShadowTexture(SHADOW shadow, vec2 uv)
 
 void ApplyFog()
 {
+#ifdef CANE_MULTIPLAYER
+    if (swp.fogType == FOG_MAP)
+    {
+        float fog = clamp((abs(fogIntensity) - swp.fogNear) / max(swp.fogFar - swp.fogNear, 1.0), 0.0, 1.0) * swp.fogMax;
+        // Light that is added gets lost in the fog instead of taking its colour.
+        if (fogIntensity < 0.0)
+            FragColor.a *= 1.0 - fog;
+        else
+            FragColor.rgb = mix(FragColor.rgb, swp.fogColor.rgb, fog);
+        return;
+    }
+#endif
     FragColor.rgb = mix(FragColor.rgb, swp.fogColor.rgb, fogIntensity);
 }
