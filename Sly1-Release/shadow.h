@@ -103,6 +103,16 @@ int FFilterFastShadows(void*, void* pvso);
 void UpdateShadow(SHADOW* pshadow, float dt);
 void RebuildShadow(SHADOW* pshadow);
 void AllocateShadows(SW* psw);
+// Layers for the casters that came after the load; those there already keep theirs.
+void AddShadows(SW* psw);
+// While one lives, AddShadows waits: once for everything that comes together.
+struct SHADOWHOLD
+{
+    SHADOWHOLD();
+    ~SHADOWHOLD();
+    SHADOWHOLD(const SHADOWHOLD&) = delete;
+    SHADOWHOLD& operator=(const SHADOWHOLD&) = delete;
+};
 void PrepareSwShadows(SW* psw, CM* pcm);
 void BindSwShadowTextures(SW* psw);
 void DeallocateSwShadows();
