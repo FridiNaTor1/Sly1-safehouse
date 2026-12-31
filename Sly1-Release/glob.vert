@@ -33,6 +33,7 @@ precise gl_Position;
 #define FOG_NONE 0
 #define FOG_PS2  1
 #define FOG_PS3  2
+#define FOG_MAP  3   // a converted map's, by the depth of each pixel
 
 
 #define SHADOW_CANDIDATES_ALL -1
@@ -1119,6 +1120,13 @@ void CalculateFog()
         case FOG_PS3:
         CalculateFogPS3();
         break;
+
+#ifdef CANE_MULTIPLAYER
+        case FOG_MAP:
+        // The depth itself, which is even across a surface however large it is; below zero for what only adds light.
+        fogIntensity = (cm.matWorldToClip * worldPos).w * (op.uFog < 0.0 ? -1.0 : 1.0);
+        break;
+#endif
     }
 }
 
