@@ -733,6 +733,12 @@ namespace
 		shadowLayerOwners[slot] = pshadow;
 	}
 
+	bool FShadowPlaced(const SHADOW* pshadow)
+	{
+		return pshadow->ssboIndex >= 0 && pshadow->ssboIndex < static_cast<int>(shadowLayerOwners.size()) &&
+			shadowLayerOwners[pshadow->ssboIndex] == pshadow;
+	}
+
 	int CountShadows(SW* psw)
 	{
 		int count = 0;
@@ -768,17 +774,13 @@ void AddShadows(SW* psw)
 
 	if (shadowTextureArray == 0 || wanted > shadowTextureLayerCount)
 	{
-		// (a few to spare: those who come one by one do not each cost a new array)
-		AllocateShadowLayers(psw, std::min((wanted + 7) & ~7, ShadowLayerLimit()));
+		// (in a crowd a few to spare: those who come one by one do not each cost a new array)
+		AllocateShadowLayers(psw, wanted > 8 ? std::min((wanted + 7) & ~7, ShadowLayerLimit()) : wanted);
 		return;
 	}
 
 	std::vector<uint8_t> taken(shadowLayerOwners.size(), 0);
-	const auto placed = [](const SHADOW* pshadow)
-	{
-		return pshadow->ssboIndex >= 0 && pshadow->ssboIndex < static_cast<int>(shadowLayerOwners.size()) &&
-			shadowLayerOwners[pshadow->ssboIndex] == pshadow;
-	};
+	const auto placed = FShadowPlaced;
 
 	for (SHADOW* pshadow = psw->dlShadow.pshadowFirst; pshadow; pshadow = pshadow->dle.pshadowNext)
 		if (placed(pshadow))
@@ -894,6 +896,17 @@ void AllocateShadowLayers(SW* psw, int layerCount)
 
 void PrepareSwShadows(SW *psw, CM *pcm)
 {
+	// Somebody else may have been given the layer of a caster that was out of
+	// the world for a while. It gets another one now that it is back.
+	for (SHADOW* pshadow = psw->dlShadow.pshadowFirst; pshadow; pshadow = pshadow->dle.pshadowNext)
+	{
+		if (pshadow->ssboIndex >= 0 && !FShadowPlaced(pshadow))
+		{
+			AddShadows(psw);
+			break;
+		}
+	}
+
 	// This must be cleared and uploaded even when the world has no shadows.
 	// Otherwise the GPU keeps using the previous frame's active-shadow list.
 	activeShadows.numShadows = 0;
