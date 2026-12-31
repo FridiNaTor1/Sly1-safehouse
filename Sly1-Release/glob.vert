@@ -1048,6 +1048,14 @@ bool ShadowIntersectsSphere(SHADOW shadow, vec3 objectCenter, float objectRadius
 
         if (dot(N, -castDir) <= -0.5)
             return false;
+
+#ifdef CANE_MULTIPLAYER
+        // GRFGLOB bit 8 (never in the game's own data, which has 8 bits):
+        // worlds made from flat walls and floors. The picture of a shadow
+        // cast along a wall would be drawn out into stripes on it.
+        if ((op.grfglob & 0x100) != 0 && dot(N, -castDir) <= 0.25)
+            return false;
+#endif
     }
 
     vec3  d = objectCenter - vec3(shadow.posEffect);
