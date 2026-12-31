@@ -406,6 +406,13 @@ void NextJsgJsge(JSG* pjsg)
 
             glm::vec3 pos;
 
+            // Who has been hit or taken off the pipe has nothing left to climb.
+            if (pjt->ppipeCur == nullptr)
+            {
+                pjsg->sPipe = pjt->sPipeHand;
+                break;
+            }
+
             GetJsgLocation(pjsg, plo, &pos, nullptr);
             ConvertAloPos(nullptr, pjt->ppipeCur->paloParent, &pos, &pos);
 
@@ -706,6 +713,14 @@ void ReadJsgJoystick(JSG* pjsg, JOY* pjoy)
         case JSGEK_Climb:
         {
             PIPE* ppipe = pjt->ppipeCur;
+
+            if (ppipe == nullptr)
+            {
+                pjsg->sPipe = pjt->sPipeHand;
+                pjt->uJoyDeflect = 0.0f;
+                return;
+            }
+
             CRV* pcrv = ppipe->pcrv.get();
 
             glm::vec3 posAhead;
