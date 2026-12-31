@@ -502,6 +502,9 @@ void SolveSw(SW* psw, float dt, GRFSG grfsg)
 
     if ((grfsg & 1) != 0)
     {
+#ifdef CANE_MULTIPLAYER
+        cane::coop::moveOnlineOwnedSupports();
+#endif
         DLI dliBusy{};
 
         dliBusy.m_pdl = &psw->dlBusy;
