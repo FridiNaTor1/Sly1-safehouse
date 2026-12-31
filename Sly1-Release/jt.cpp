@@ -5178,12 +5178,22 @@ static ALO* PendingJtInteraction(SO* argument) {
 }
 void TriggerJtDisplace(JT* pjt, SO* pso)
 {
-    if (pjt && pjt->jts!=9) if (auto* pending=PendingJtInteraction(pso)) pjt->psoDisplacePending=pending;
+    if (pjt && pjt->jts!=9) if (auto* pending=PendingJtInteraction(pso)) {
+        pjt->psoDisplacePending=pending;
+#ifdef CANE_MULTIPLAYER
+        if (FIsBasicDerivedFrom(pending,CID_DPRIZE)) cane::coop::expectOnlineReward(pjt,pending);
+#endif
+    }
 }
 
 void TriggerJtDisplaceSecondary(JT* pjt, SO* pso)
 {
-    if (pjt && pjt->jts!=9) if (auto* pending=PendingJtInteraction(pso)) pjt->psoDisplacePendingSecondary=pending;
+    if (pjt && pjt->jts!=9) if (auto* pending=PendingJtInteraction(pso)) {
+        pjt->psoDisplacePendingSecondary=pending;
+#ifdef CANE_MULTIPLAYER
+        if (FIsBasicDerivedFrom(pending,CID_DPRIZE)) cane::coop::expectOnlineReward(pjt,pending);
+#endif
+    }
 }
 
 void CalculateJtJumpTrajectory(JT* pjt, float dt, JTJUMPTARGET* ptarget, glm::vec3* pvLaunch, glm::vec3* pposGoal, glm::vec3* pvGoal)
