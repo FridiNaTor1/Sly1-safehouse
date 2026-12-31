@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <utility>
+#include <vector>
 #if defined(CANE_SAFEHOUSE) && defined(CANE_GLES1)
 #include <string>
 #include <safehouse/render/gles_sly1.h>
@@ -701,7 +703,126 @@ void RebuildShadow(SHADOW* pshadow)
 	pshadow->rsh.textureSlot = pshadow->textureSlot;
 }
 
+namespace
+{
+	// Which SHADOW each layer belongs to. Only compared, never followed: the
+	// owner may be gone.
+	std::vector<const SHADOW*> shadowLayerOwners;
+	int shadowHolds = 0;
+	SW* shadowHeldWorld = nullptr;
+
+	// Gives the shadow this layer, with its picture if it is a fixed one.
+	void PlaceShadow(SHADOW* pshadow, int slot)
+	{
+		pshadow->ssboIndex = slot;
+		pshadow->textureSlot = slot;
+		RebuildShadow(pshadow);
+
+		if (pshadow->rsh.fDynamic != 0 && pshadow->pdysh != nullptr)
+		{
+			pshadow->pdysh->shadowTex = shadowTextureArray;
+			pshadow->pdysh->shadowLayer = slot;
+			pshadow->glTexture = shadowTextureArray;
+		}
+		else if (!CopyTextureToShadowLayer(pshadow->glTexture, slot))
+		{
+			pshadow->glTexture = 0;
+		}
+
+		shadowBlk[slot] = pshadow->rsh;
+		shadowLayerOwners[slot] = pshadow;
+	}
+
+	int CountShadows(SW* psw)
+	{
+		int count = 0;
+		for (SHADOW* pshadow = psw->dlShadow.pshadowFirst; pshadow; pshadow = pshadow->dle.pshadowNext)
+			++count;
+		return count;
+	}
+
+	int ShadowLayerLimit()
+	{
+		GLint hardwareLayers = 0;
+		glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &hardwareLayers);
+		return std::min<int>(hardwareLayers, MAX_PROJECTED_SHADOW_LAYERS);
+	}
+
+	void AllocateShadowLayers(SW* psw, int layerCount);
+}
+
 void AllocateShadows(SW* psw)
+{
+	AllocateShadowLayers(psw, std::min(CountShadows(psw), ShadowLayerLimit()));
+}
+
+void AddShadows(SW* psw)
+{
+	if (shadowHolds > 0)
+	{
+		shadowHeldWorld = psw;
+		return;
+	}
+
+	const int wanted = std::min(CountShadows(psw), ShadowLayerLimit());
+
+	if (shadowTextureArray == 0 || wanted > shadowTextureLayerCount)
+	{
+		// (a few to spare: those who come one by one do not each cost a new array)
+		AllocateShadowLayers(psw, std::min((wanted + 7) & ~7, ShadowLayerLimit()));
+		return;
+	}
+
+	std::vector<uint8_t> taken(shadowLayerOwners.size(), 0);
+	const auto placed = [](const SHADOW* pshadow)
+	{
+		return pshadow->ssboIndex >= 0 && pshadow->ssboIndex < static_cast<int>(shadowLayerOwners.size()) &&
+			shadowLayerOwners[pshadow->ssboIndex] == pshadow;
+	};
+
+	for (SHADOW* pshadow = psw->dlShadow.pshadowFirst; pshadow; pshadow = pshadow->dle.pshadowNext)
+		if (placed(pshadow))
+			taken[pshadow->ssboIndex] = 1;
+
+	size_t slot = 0;
+	for (SHADOW* pshadow = psw->dlShadow.pshadowFirst; pshadow; pshadow = pshadow->dle.pshadowNext)
+	{
+		if (placed(pshadow))
+			continue;
+
+		while (slot < taken.size() && taken[slot])
+			++slot;
+
+		if (slot == taken.size())
+		{
+			pshadow->ssboIndex = pshadow->textureSlot = pshadow->rsh.textureSlot = -1;
+			continue;
+		}
+
+		taken[slot] = 1;
+		PlaceShadow(pshadow, static_cast<int>(slot));
+		glBindBuffer(GL_SHADER_STORAGE_BUFFER, shadowSsbo);
+		glBufferSubData(GL_SHADER_STORAGE_BUFFER, sizeof(SHADOWSSBOHEADER) + slot * sizeof(SHADOWBLK), sizeof(SHADOWBLK), &shadowBlk[slot]);
+		glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+	}
+
+	DeleteShadowStagingTexture();
+}
+
+SHADOWHOLD::SHADOWHOLD()
+{
+	++shadowHolds;
+}
+
+SHADOWHOLD::~SHADOWHOLD()
+{
+	if (--shadowHolds == 0 && shadowHeldWorld != nullptr)
+		AddShadows(std::exchange(shadowHeldWorld, nullptr));
+}
+
+namespace
+{
+void AllocateShadowLayers(SW* psw, int layerCount)
 {
 	// Late joins add casters after the initial world load. Replacing the array
 	// and its SSBOs must release the previous allocations first.
@@ -710,55 +831,24 @@ void AllocateShadows(SW* psw)
 	if (activeShadowsSsbo != 0) glDeleteBuffers(1, &activeShadowsSsbo);
 	if (shadowTextureArray != 0) glDeleteTextures(1, &shadowTextureArray);
 	shadowSsbo = activeShadowsSsbo = shadowTextureArray = 0;
-	shadowBlk.clear();
 	activeShadows = {};
-
-	int requestedLayers = 0;
-	for (SHADOW* pshadow = psw->dlShadow.pshadowFirst; pshadow; pshadow = pshadow->dle.pshadowNext)
-		++requestedLayers;
-
-	GLint hardwareLayers = 0;
-	glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &hardwareLayers);
-	const int layerCount = std::min(requestedLayers,
-		std::min(hardwareLayers, MAX_PROJECTED_SHADOW_LAYERS));
 	CreateShadowTextureArray(layerCount);
+	shadowBlk.assign(layerCount, {});
+	shadowLayerOwners.assign(layerCount, nullptr);
 
-	SHADOW* pshadow = psw->dlShadow.pshadowFirst;
 	int slot = 0;
 	int ignoredCount = 0;
 
-	while (pshadow != nullptr)
+	for (SHADOW* pshadow = psw->dlShadow.pshadowFirst; pshadow; pshadow = pshadow->dle.pshadowNext)
 	{
 		pshadow->ssboIndex = -1;
 		pshadow->textureSlot = -1;
 		pshadow->rsh.textureSlot = -1;
 
 		if (slot < layerCount)
-		{
-			pshadow->ssboIndex = slot;
-			pshadow->textureSlot = slot;
-			RebuildShadow(pshadow);
-
-			if (pshadow->rsh.fDynamic != 0 && pshadow->pdysh != nullptr)
-			{
-				pshadow->pdysh->shadowTex = shadowTextureArray;
-				pshadow->pdysh->shadowLayer = slot;
-				pshadow->glTexture = shadowTextureArray;
-			}
-			else if (!CopyTextureToShadowLayer(pshadow->glTexture, slot))
-			{
-				pshadow->glTexture = 0;
-			}
-
-			shadowBlk.push_back(pshadow->rsh);
-			++slot;
-		}
+			PlaceShadow(pshadow, slot++);
 		else
-		{
 			++ignoredCount;
-		}
-
-		pshadow = pshadow->dle.pshadowNext;
 	}
 
 	DeleteShadowStagingTexture();
@@ -798,6 +888,8 @@ void AllocateShadows(SW* psw)
 	glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof(ACTIVESHADOWS), &activeShadows, GL_DYNAMIC_DRAW);
 
 	glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+}
+
 }
 
 void PrepareSwShadows(SW *psw, CM *pcm)
@@ -954,6 +1046,8 @@ void DeallocateSwShadows()
 
 	shadowBlk.clear();
 	shadowBlk.shrink_to_fit();
+	shadowLayerOwners.clear();
+	shadowHeldWorld = nullptr;
 	activeShadows = {};
 }
 GLuint shadowSsbo = 0;
