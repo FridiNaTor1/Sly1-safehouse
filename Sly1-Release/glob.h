@@ -270,6 +270,14 @@ struct SUBGLOB
 	// seen. -1 = none.
 	const uint32_t* pdrawRanges = nullptr;
 	int cdrawRanges = -1;
+	// The light of a converted map's walls and floors: a picture whose place is in the vertices' red and green, and what it
+	// is multiplied with. 0 = none.
+	GLuint glLightMap = 0;
+	glm::vec4 rgbaLightMap{1.0f};
+	// The texture's alpha says how much of it shines by itself, in this colour (with a light map: rgbaLightMap's alpha is
+	// how brightly).
+	bool fAlphaGlows = false;
+	glm::vec4 rgbaGlow{1.0f};
 #endif
 };
 

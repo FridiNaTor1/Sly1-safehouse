@@ -1642,6 +1642,21 @@ void DrawGlob(RPL* prpl)
 						diffuseTexture = whiteTex;
 
 					BindGlobOneWayTexture(diffuseTexture);
+#ifdef CANE_MULTIPLAYER
+					pdrawgl->projectedVolumeFinalPass = 0;
+					if (sub.glLightMap != 0)
+					{
+						glstate::BindTextureUnit(0, GL_TEXTURE_2D, sub.glLightMap);
+						glActiveTexture(GL_TEXTURE0);
+						pdrawgl->projectedVolumeFinalPass = sub.fAlphaGlows ? 5 : 3;
+						pdrawgl->projectedVolumeColor = sub.rgbaLightMap;
+					}
+					else if (sub.fAlphaGlows)
+					{
+						pdrawgl->projectedVolumeFinalPass = 4;
+						pdrawgl->projectedVolumeColor = sub.rgbaGlow;
+					}
+#endif
 				}
 				else
 				{
@@ -1692,6 +1707,7 @@ void DrawGlob(RPL* prpl)
 	pdrawgl->fSkin = 0;
 	pdrawgl->fPose = 0;
 #ifdef CANE_MULTIPLAYER
+	pdrawgl->projectedVolumeFinalPass = 0;
 	pdrawgl->outfitColor = glm::vec4(0.0f);
 #endif
 
