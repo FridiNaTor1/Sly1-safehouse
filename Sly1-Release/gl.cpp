@@ -7,6 +7,7 @@
 #include "debug.h"
 #include "runtime_error.h"
 #if defined(CANE_SAFEHOUSE)
+#include <safehouse/mesa_gl_version.h>
 #include <safehouse/render/imgui_gl.h>
 #if defined(CANE_GLES1)
 #include <safehouse/render/gles_sly1.h>
@@ -128,7 +129,38 @@ GLFWmonitor* MonitorForWindow(GLFWwindow* window)
 }
 }
 
+// (SafeHouse) Where OpenGL cannot run the game and Vulkan was only refused for its driver's age, the start is made once
+// more, on that driver (platform/older_vulkan.h).
 void GL::InitGL(bool fVisible)
+{
+#if defined(CANE_SAFEHOUSE)
+	try
+	{
+		StartGL(fVisible);
+		return;
+	}
+	catch (const std::exception& exception)
+	{
+		if (!cane::vkgame::OpenGLFailed(exception.what()))
+		{
+			cane::vkgame::CannotRun(exception.what());
+			throw;
+		}
+	}
+	if (window != nullptr)
+	{
+		cane::gl::DestroyContext(window);
+		glfwDestroyWindow(window);
+	}
+	window = nullptr;
+#if defined(CANE_GLES1)
+	cane::gles1::Reset();
+#endif
+#endif
+	StartGL(fVisible);
+}
+
+void GL::StartGL(bool fVisible)
 {
 	// Create GLFW context and window
 	glfwSetErrorCallback(GlfwErrorCallback);
@@ -200,6 +232,12 @@ void GL::InitGL(bool fVisible)
 #endif
 	if (window == nullptr)
 		window = glfwCreateWindow(width, height, "Sly Cooper and the Thievius Raccoonus", nullptr, nullptr);
+
+#if defined(CANE_SAFEHOUSE) && !defined(CANE_DEKO3D)
+	// (Mesa below 4.3 with all that the game uses: starts the game again, platform/mesa_gl_version.h)
+	if (window == nullptr)
+		cane::gl::RestartWithMesaGl43();
+#endif
 
 	if (!window)
 	{
@@ -322,6 +360,18 @@ void GL::InitGL(bool fVisible)
 #endif
 		throw std::runtime_error("GPU shader resource limits are insufficient.");
 	}
+#if defined(CANE_SAFEHOUSE)
+	// (Vulkan on an older driver is still possible: the largest program is built first, to know before anything else is
+	// made whether this OpenGL driver builds it; SLY1_GLFORCEFAIL=1: a test of a driver that does not)
+	if (cane::vkgame::OlderVulkanPossible())
+	{
+		if (std::getenv("SLY1_GLFORCEFAIL") != nullptr)
+			throw std::runtime_error("SLY1_GLFORCEFAIL is set");
+		GLSHADER shader;
+		shader.Init("glob.vert", nullptr, "glob.frag");
+		glDeleteProgram(shader.ID);
+	}
+#endif
 #endif
 
 	// ========== ImGui Setup ==========

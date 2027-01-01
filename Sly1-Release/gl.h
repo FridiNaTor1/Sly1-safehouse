@@ -265,6 +265,7 @@ class GL
 	AspectMode aspectMode;
 
 	void InitGL(bool fVisible = true);
+	void StartGL(bool fVisible);   // (InitGL: one start of the window and the renderer)
 	void CreateFramebuffers(int w, int h);
 	bool ResizeFramebuffers(int w, int h);
 	void UpdateGLProjections();
