@@ -356,7 +356,10 @@ void ShPictureLog()
 	static size_t s_itime = 0;
 	if (!s_fOn || s_itime >= std::size(s_atime) || glfwGetTime() < s_atime[s_itime])
 		return;
-	++s_itime;
+	// (one line for all the times that have passed: the first frames may come late)
+	do
+		++s_itime;
+	while (s_itime < std::size(s_atime) && glfwGetTime() >= s_atime[s_itime]);
 	const auto szPicture = [](int picture) { return picture > 0 ? "has a picture" : picture == 0 ? "is black" : "cannot be read"; };
 	std::printf("Picture after %.0f s: the scene %s, the window %s\n", glfwGetTime(), szPicture(cane::vkgame::Picture(g_gl.fbo)),
 		szPicture(cane::vkgame::Picture(0)));
