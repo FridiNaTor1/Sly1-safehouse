@@ -796,7 +796,7 @@ void UpdateCmFade(CM* pcm)
 	{
 		ALO* paloFade = pcm->apaloFade[i];
 
-		if (paloFade == nullptr || !paloFade->fBusy)
+		if (paloFade == nullptr || !paloFade->fForceCameraFade)
 			continue;
 
 		posMin = glm::min(posMin, paloFade->xf.posWorld);
