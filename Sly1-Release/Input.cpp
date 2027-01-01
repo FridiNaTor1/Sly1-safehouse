@@ -895,17 +895,11 @@ void JOY::Update(GLFWwindow* window)
     // Keyboard movement emulates the left analog stick.  The base CPMAN
     // policy is normally active during gameplay, so it must not suppress
     // these values or the player receives a permanently centered stick.
-#if defined(CANE_SAFEHOUSE) && defined(__SWITCH__)
-    // Diagonals lie on the unit circle, as a stick's do: (1, 1) would widen that direction's calibrated range
-    // (ApplyStickDeadZone) and leave later full stick pushes along it at about 70% deflection.
-    const float key = current[BTN_LEFT] != current[BTN_RIGHT] && current[BTN_UP] != current[BTN_DOWN] ? 0.70710678f : 1.0f;
-#else
-    constexpr float key = 1.0f;
-#endif
-    if (current[BTN_LEFT] && !current[BTN_RIGHT]) xRaw = -key;
-    if (current[BTN_RIGHT] && !current[BTN_LEFT]) xRaw = key;
-    if (current[BTN_UP] && !current[BTN_DOWN]) yRaw = key;
-    if (current[BTN_DOWN] && !current[BTN_UP]) yRaw = -key;
+    const bool fMoveKeys = current[BTN_LEFT] != current[BTN_RIGHT] || current[BTN_UP] != current[BTN_DOWN];
+    if (current[BTN_LEFT] && !current[BTN_RIGHT]) xRaw = -1.0f;
+    if (current[BTN_RIGHT] && !current[BTN_LEFT]) xRaw = 1.0f;
+    if (current[BTN_UP] && !current[BTN_DOWN]) yRaw = 1.0f;
+    if (current[BTN_DOWN] && !current[BTN_UP]) yRaw = -1.0f;
 
     // Keyboard camera input emulates the right analog stick (the arrows by default, rebindable).
     bool cameraLeft = FKeyHeld(window, g_cameraKeyBindings[0]);
@@ -942,20 +936,24 @@ void JOY::Update(GLFWwindow* window)
         cameraLeft = cameraRight = cameraUp = cameraDown = false;
     }
 
-#if defined(CANE_SAFEHOUSE) && defined(__SWITCH__)
-    const float cameraKey = cameraLeft != cameraRight && cameraUp != cameraDown ? 0.70710678f : 1.0f;
-#else
-    constexpr float cameraKey = 1.0f;
-#endif
-    if (cameraLeft && !cameraRight) x2Raw = -cameraKey;
-    if (cameraRight && !cameraLeft) x2Raw = cameraKey;
-    if (cameraUp && !cameraDown) y2Raw = cameraKey;
-    if (cameraDown && !cameraUp) y2Raw = -cameraKey;
+    const bool fCameraKeys = cameraLeft != cameraRight || cameraUp != cameraDown;
+    if (cameraLeft && !cameraRight) x2Raw = -1.0f;
+    if (cameraRight && !cameraLeft) x2Raw = 1.0f;
+    if (cameraUp && !cameraDown) y2Raw = 1.0f;
+    if (cameraDown && !cameraUp) y2Raw = -1.0f;
     if (this == &g_joy)
         g_yShCameraKeys = cameraUp == cameraDown ? 0.0f : cameraUp ? 1.0f : -1.0f;
 
-    ApplyStickDeadZone(xRaw, yRaw, &calibration, &x, &y, &uDeflect);
-    ApplyStickDeadZone(x2Raw, y2Raw, &calibration2, &x2, &y2, &uDeflect2);
+    // The D-pad and the keys are a full push and must not reach the stick's calibration: a diagonal of them is (1, 1),
+    // farther out than a round stick gets, and the range it widened left the stick's own diagonals at a walk.
+    if (fMoveKeys)
+        ApplyFullPush(xRaw, yRaw, &x, &y, &uDeflect);
+    else
+        ApplyStickDeadZone(xRaw, yRaw, &calibration, &x, &y, &uDeflect);
+    if (fCameraKeys)
+        ApplyFullPush(x2Raw, y2Raw, &x2, &y2, &uDeflect2);
+    else
+        ApplyStickDeadZone(x2Raw, y2Raw, &calibration2, &x2, &y2, &uDeflect2);
 
     _MatchCodes(this, grfbtnPrev);
 

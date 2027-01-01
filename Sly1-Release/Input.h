@@ -275,6 +275,17 @@ static void ApplyStickDeadZone(float xRaw, float yRaw, JOY::StickCalibration* ca
     *puDeflect = deflection;
 }
 
+#if defined(CANE_SAFEHOUSE)
+// A full push in the direction of (xRaw, yRaw), which is not zero: what the D-pad and the keys give.
+static inline void ApplyFullPush(float xRaw, float yRaw, float* px, float* py, float* puDeflect)
+{
+    const float magnitudeRaw = std::sqrt(xRaw * xRaw + yRaw * yRaw);
+    *px = xRaw / magnitudeRaw;
+    *py = yRaw / magnitudeRaw;
+    *puDeflect = 1.0f;
+}
+#endif
+
 extern JOY g_joy;
 extern JOY g_joyZero;
 extern int g_grfjoyt;
