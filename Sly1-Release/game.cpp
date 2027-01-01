@@ -1,5 +1,6 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/shadownet.h"
+#include "safehouse/parisreplay.h"
 #endif
 #include "game.h"
 #include "sw.h"
@@ -226,6 +227,10 @@ void UnlockProgressRewards(uint32_t progressType)
 void InitGameState(GS* pgs)
 {
     memset(pgs, 0, sizeof(GS));
+#if defined(CANE_SAFEHOUSE)
+    if (pgs == g_pgsCur)
+        ShParisReplayDrop();
+#endif
     pgs->gameWorldCur = GAMEWORLD_Intro;
     pgs->grfvault = 0;
     pgs->gsv = 18;
@@ -268,6 +273,10 @@ void SetupGame(std::string& world, GRFTRANS grftrans)
 
     g_pgsCur->gameWorldCur = gameWorld;
     g_pgsCur->worldLevelCur = worldLevel;
+
+#if defined(CANE_SAFEHOUSE)
+    ShParisReplayLevel();
+#endif
 
     g_pwsCur->fws |= 0x01;
     g_plsCur->grfls |= FLS_Visited;

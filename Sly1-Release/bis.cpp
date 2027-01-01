@@ -1,4 +1,6 @@
 #include "bis.h"
+#include "content.h"
+#include <algorithm>
 
 CBinaryInputStream::CBinaryInputStream()
 {
@@ -355,6 +357,57 @@ CBinaryInputStream::ReadStringAlloc()
     text[cch] = '\0';
 
     return text;
+}
+
+// UTF-8 as the other discs' levels have it and as a mod may have it. Two bytes that stand for U+05C0 to U+07FF (no game
+// font has such letters) are two letters of a USA translation: 0xD7 to 0xDF and 0xA1 to 0xBF are glyphs of the USA
+// fonts that its texts never use.
+static bool FUtf8Text(const std::string& text)
+{
+    for (std::size_t i = 0; i < text.size();)
+    {
+        const unsigned char b = static_cast<unsigned char>(text[i]);
+        const int c = b < 0x80 ? 1 : b >= 0xC2 && b < 0xD7 ? 2 : (b & 0xF0) == 0xE0 ? 3 : 0;
+        if (c == 0 || i + c > text.size())
+            return false;
+        for (int k = 1; k < c; ++k)
+            if ((static_cast<unsigned char>(text[i + k]) & 0xC0) != 0x80)
+                return false;
+        i += c;
+    }
+    return true;
+}
+
+// A level's text for the game's fonts. The USA game draws one glyph for each byte, whatever the byte is (orig 0x15DAB8
+// PglyffFromCh: the byte, unsigned, is the glyph's number). Its own texts are ASCII, but a fan translation puts its
+// letters on bytes past 0x7F, and two of those in a row can look like one UTF-8 letter to the font code, which would
+// then find no glyph: so each becomes that very letter in UTF-8.
+std::string CBinaryInputStream::TextFromLevel(std::string text)
+{
+    if (ContentPackage().region != CONTENT_REGION::NtscU || FUtf8Text(text))
+        return text;
+
+    std::string utf8;
+    for (const char ch : text)
+    {
+        const unsigned char b = static_cast<unsigned char>(ch);
+        if (b < 0x80)
+            utf8 += ch;
+        else
+        {
+            utf8 += static_cast<char>(0xC0 | (b >> 6));
+            utf8 += static_cast<char>(0x80 | (b & 0x3F));
+        }
+    }
+    return utf8;
+}
+
+std::shared_ptr<char[]> CBinaryInputStream::ReadTextAlloc()
+{
+    const std::string text = TextFromLevel(ReadStringSw());
+    std::shared_ptr<char[]> pch(new char[text.size() + 1]());
+    std::copy(text.begin(), text.end(), pch.get());
+    return pch;
 }
 
 std::string CBinaryInputStream::ReadStringSw()

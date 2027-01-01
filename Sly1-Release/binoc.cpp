@@ -2566,7 +2566,7 @@ void CloneScan(SCAN* pscan, SCAN* pscanBase)
 void LoadScanFromBrx(SCAN* pscan, CBinaryInputStream* pbis)
 {
     LoadPntFromBrx(pscan, pbis);
-    pscan->pchzScan = pbis->ReadStringSw();
+    pscan->pchzScan = CBinaryInputStream::TextFromLevel(pbis->ReadStringSw());
 }
 
 void InitializeScanDisplay(SCAN* pscan)

@@ -280,7 +280,7 @@ void LoadDialogEventsFromBrx(DIALOG* pdialog, CBinaryInputStream* pbis, int* pcd
 			pde->talk.oidLipsAseg = static_cast<OID>(pbis->S16Read());
 			pde->talk.oidFocus = static_cast<OID>(pbis->S16Read());
 			pde->talk.oidPntAnchor = static_cast<OID>(pbis->S16Read());
-			pde->talk.pchzText = pbis->ReadStringAlloc();
+			pde->talk.pchzText = pbis->ReadTextAlloc();
 			break;
 
 			case DEK_CallSplice:

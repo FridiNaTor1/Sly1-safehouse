@@ -350,7 +350,7 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
             case EATYP_SetCredit:
             ea.credit.iline = pbis->S16Read();
             ea.credit.dtVisible = pbis->S16Read();
-            ea.credit.pchz = pbis->ReadStringAlloc();
+            ea.credit.pchz = pbis->ReadTextAlloc();
             break;
         }
 

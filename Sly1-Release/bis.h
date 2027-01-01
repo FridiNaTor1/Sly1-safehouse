@@ -59,6 +59,8 @@ public:
 
     std::shared_ptr<char[]> ReadStringAlloc();
     std::string ReadStringSw();
+    std::shared_ptr<char[]> ReadTextAlloc();   // (a text that is drawn: TextFromLevel)
+    static std::string TextFromLevel(std::string text);
 
     std::string ReadFixedString32NoAlloc();
     std::shared_ptr<char[]> ReadFixedString32();

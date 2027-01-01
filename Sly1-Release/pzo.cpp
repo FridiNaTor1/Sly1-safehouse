@@ -11,6 +11,7 @@
 #include "steppower.h"
 #include "xform.h"
 #include <cstdio>
+#include "safehouse/parisreplay.h"
 
 VAULT* NewVault()
 {
@@ -216,6 +217,13 @@ void OnVaultActive(VAULT* pvault, int fActive)
 			SetSmaGoal(pvault->psmaVault, (OID)900);
 
 		pvault->cpdialogPending = 0;
+
+#if defined(CANE_SAFEHOUSE)
+		// (Paris played again on a save with every vault open: its vault is not the one that completes them, and the
+		// level goes on behind it)
+		if (FShParisReplay())
+			return;
+#endif
 
 		if ((GetGameProgress() & 4U) != 0)
 			PlayEndingFromCompletionFlag(4);

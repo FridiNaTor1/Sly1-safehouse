@@ -8,6 +8,7 @@
 #include "runtime_error.h"
 #include "content.h"
 #include "safehouse/mods.h"
+#include "safehouse/parisreplay.h"
 #include "../platform/platform.h"
 
 #include <algorithm>
@@ -577,7 +578,12 @@ void CTransition::Execute(std::string& file)
                 else
                     file = filePrevious;
 
-                if (fLoadSucceeded && g_pgsCur != nullptr && (g_pgsCur->grfgs & 0x100U) != 0 && g_saveData.pgsCurrentSave != nullptr && (g_saveData.pgsCurrentSave->gameWorldCur != g_pgsCur->gameWorldCur || g_saveData.pgsCurrentSave->worldLevelCur != g_pgsCur->worldLevelCur))
+#if defined(CANE_SAFEHOUSE)
+                const bool fReplayEnded = FShParisReplayEnded();   // (safehouse/parisreplay.h)
+#else
+                constexpr bool fReplayEnded = false;
+#endif
+                if (fLoadSucceeded && g_pgsCur != nullptr && (g_pgsCur->grfgs & 0x100U) != 0 && g_saveData.pgsCurrentSave != nullptr && (fReplayEnded || g_saveData.pgsCurrentSave->gameWorldCur != g_pgsCur->gameWorldCur || g_saveData.pgsCurrentSave->worldLevelCur != g_pgsCur->worldLevelCur))
                     AutosaveCurrentGame(&g_saveData);
                 }
             }
