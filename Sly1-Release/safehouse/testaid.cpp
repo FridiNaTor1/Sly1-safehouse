@@ -9,6 +9,7 @@
 //   clues           every clue bottle of the level collected
 //   grfls=HEX       the level's progress flags in the save or'ed with HEX (2 key, 4 vault, 8 sprint; a warp to the
 //                   same level then loads it so)
+//   smash=N         clue bottle N (0 ...) broken as by the cane, the player placed at it
 //   bottles         every clue bottle of the level taken as the player takes it (clues only counts them)
 //   coin=N          N coins collected, one after the other, as when they reach the counter
 //   vault           the level's vault opened, as by its combination
@@ -37,7 +38,9 @@
 //   watch=cam       each frame: the camera, its distance from the camera walls and the near plane's corners behind them
 //   watch=snd       ten times a second: the effect sounds alive (AMBs), their voices, the loops among them, the sum of
 //                   their volumes, and each sound's number with its instances / voices / volume; and each sound's
-//                   life in game seconds when it is over (sndend)
+//                   life in game seconds when it is over (sndend); once for each sound that is wrong: a voice's gain over
+//                   full scale (sndhot), a loop no one holds a handle of (sndlost: nothing could stop it), a
+//                   sound that is neither a loop nor a repeated one still there after 5 seconds (sndlong)
 //   watch=joy       the PS2 buttons the game sees held (1 << JOY_BUTTON, hexadecimal) and Sly's state, when they change
 //   watch=NAME      a per-frame log line ("watch NAME ...") after each world update: vault, exit, charm, crfod (the
 //                   Down Home Cooking roosters: alive, pairs touching / overlapping, a line a second; crfodnear: each
@@ -202,6 +205,19 @@ bool ShTestStep(const std::string& action, const std::string& arg)
 	else if (action == "bottles")
 	{
 		for (LO* plo : AploOfCid(CID_CLUE)) static_cast<CLUE*>(plo)->pvtsprize->pfnCollectSprize(static_cast<CLUE*>(plo));
+	}
+	else if (action == "smash")
+	{
+		const std::vector<LO*> aplo = AploOfCid(CID_CLUE);
+		const int iclue = std::atoi(arg.c_str());
+		if (iclue >= 0 && iclue < int(aplo.size()))
+		{
+			CLUE* pclue = static_cast<CLUE*>(aplo[static_cast<size_t>(iclue)]);
+			PlacePlayer(pclue->xf.posWorld + glm::vec3(0.0f, 0.0f, 50.0f));
+			BreakClue(pclue);
+			std::printf("test: bottle %d of %d at %.0f %.0f %.0f f=%d\n", iclue, int(aplo.size()), pclue->xf.posWorld.x,
+			            pclue->xf.posWorld.y, pclue->xf.posWorld.z, g_cframe);
+		}
 	}
 	else if (action == "coin")
 	{
@@ -394,6 +410,14 @@ static void WatchSounds()
 	s_mpserlife = mpserlife;
 	static int s_iframe = 0;
 	if (++s_iframe % 6 != 0) return;
+	static std::set<std::pair<int, int>> s_setReported;
+	const auto Report = [](const AMB* pamb, int kind, const char* name, float u)
+	{
+		if (!s_setReported.emplace(pamb->iSerial, kind).second) return;
+		std::printf("watch %s f=%d t=%.2f sfx=%d value=%.2f alo=%d pos=%.0f %.0f %.0f\n", name, g_cframe, g_clock.t,
+		            int(pamb->sfxid), u, pamb->palo != nullptr ? int(pamb->palo->oid) : -1, pamb->pos.x, pamb->pos.y, pamb->pos.z);
+	};
+	if (mpserlife.empty()) s_setReported.clear();
 	struct COUNT { int camb = 0, cvoice = 0, cloop = 0; float uVol = 0.0f; };
 	std::map<int, COUNT> mpsfxcount;
 	COUNT total;
@@ -402,11 +426,18 @@ static void WatchSounds()
 		if (!pamb) continue;
 		COUNT& count = mpsfxcount[int(pamb->sfxid)];
 		++count.camb, ++total.camb;
+		const float dt = g_clock.t - pamb->tStarted;
+		if (pamb->fContinuous && !pamb->fStopped && dt > 1.0f && pamb->parent == nullptr &&
+		    (pamb->ppamb == nullptr || *pamb->ppamb != pamb.get()))
+			Report(pamb.get(), 1, "sndlost", dt);
+		if (!pamb->fContinuous && pamb->lmRepeat.gMin < 0.0f && dt > 5.0f) Report(pamb.get(), 2, "sndlong", dt);
 		for (const EFFECTVOICE& voice : pamb->voices)
 		{
 			if (voice.voice == nullptr) continue;
 			const float uVol = voice.soundVolume * voice.toneVolume * pamb->volAttenuated * pamb->autoVolumeScale *
 			                   float(voice.envelopeLevel) / 32767.0f;
+			const float uGain = EffectVoiceVolume(voice, pamb->volAttenuated * pamb->autoVolumeScale);
+			if (!(uGain <= 1.0f)) Report(pamb.get(), 0, "sndhot", uGain);
 			++count.cvoice, ++total.cvoice;
 			count.cloop += voice.loop, total.cloop += voice.loop;
 			count.uVol += uVol, total.uVol += uVol;
