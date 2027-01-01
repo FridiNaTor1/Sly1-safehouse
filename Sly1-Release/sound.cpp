@@ -35,6 +35,7 @@
 #pragma comment(lib, "Propsys.lib")
 #else
 #include "../platform/audio_linux.h"
+#include "spu_saturator_fapo.h"
 #endif
 #include <filesystem>
 #include <fstream>
@@ -1589,6 +1590,10 @@ bool EnsureMusicEngine()
 		s_xaudio2 = nullptr;
 		return false;
 	}
+	#if !defined(_WIN32) && !defined(__SWITCH__)
+	ReportXAudioFailureOnce("Add the output's saturation",
+		static_cast<HRESULT>(AddSpuMixSaturator(s_musicMasterVoice->handle)));
+	#endif
 	// Keep the output silent while the fixed-rate dry/reverb graph is created
 	// and reset. Some drivers begin processing the mastering voice immediately;
 	// exposing a partially constructed graph can produce a one-buffer startup
@@ -1621,6 +1626,10 @@ bool EnsureMusicEngine()
 		s_xaudio2 = nullptr;
 		return false;
 	}
+	#if !defined(_WIN32) && !defined(__SWITCH__)
+	ReportXAudioFailureOnce("Add the music core's saturation",
+		static_cast<HRESULT>(AddSpuMixSaturator(s_musicCoreVoice->handle)));
+	#endif
 	s_audioCriticalResult.store(S_OK, std::memory_order_release);
 	s_audioCriticalError.store(false, std::memory_order_release);
 	EnsureEffectReverb();
