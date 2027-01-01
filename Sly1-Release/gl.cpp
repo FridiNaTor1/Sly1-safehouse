@@ -1291,6 +1291,14 @@ void DeleteFrameStream(STREAM* pstream)
 	ReleaseStreamBuffer(pstream);
 }
 
+void SetPersistentStreams(bool fPersistent)
+{
+	s_bufferStorageState = fPersistent ? -1 : 0;
+	// (made again by the next BeginFrameArrayStream)
+	ReleaseStreamBuffer(&ropStream);
+	ReleaseStreamBuffer(&drawStream);
+}
+
 // Call with the target VAO bound.
 void BindDrawIndexAttribute()
 {

@@ -5,6 +5,7 @@
 // window's centre read back where the renderer allows it. Exit 0 when nothing failed: a program that did not build
 // throws in InitGL, and a GL error left by the start or the frames fails the test. For platforms whose renderer the
 // development machine cannot run (Metal: CI on a Mac), as Sly 2's --gl-selftest.
+#include "gpucheck.h"
 #include "../gl.h"
 #include "../glshaders.h"
 #include "../font.h"
@@ -13,6 +14,7 @@
 int ShGlSelfTest()
 {
 	g_gl.InitGL();
+	ShGpuCheck();
 	int failures = 0;
 	GLenum error = glGetError();
 	if (error != GL_NO_ERROR)
