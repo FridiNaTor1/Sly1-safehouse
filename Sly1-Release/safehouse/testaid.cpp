@@ -37,7 +37,8 @@
 //                   Down Home Cooking roosters: alive, pairs touching / overlapping, a line a second; crfodnear: each
 //                   frame a pair is near), mts, music (the
 //                   sequencer paused, the UI state, the power-up clock rate, the music's pause volume and dialogue duck), gl (an OpenGL error left by the frame
-//                   before; a count line every 600 frames)
+//                   before; a count line every 600 frames), stick (the left stick as the game reads it and where the
+//                   player is)
 #include "testaid.h"
 #include "rhythmicons.h"
 #include "../gl.h"
@@ -316,6 +317,9 @@ void ShTestFrame()
 		for (LO* plo : AploOfCid(CID_CHARM))
 			if (static_cast<DPRIZE*>(plo)->dprizes != DPRIZES_Removed)
 				std::printf("watch charm f=%d oid=%d state=%d\n", g_cframe, int(plo->oid), int(static_cast<DPRIZE*>(plo)->dprizes));
+	if (s_setWatch.count("stick") && PpoCur() != nullptr)
+		std::printf("watch stick f=%d x=%.2f y=%.2f push=%.2f pos=%.1f %.1f %.1f\n", g_cframe, g_joy.x, g_joy.y, g_joy.uDeflect,
+		            PpoCur()->xf.posWorld.x, PpoCur()->xf.posWorld.y, PpoCur()->xf.posWorld.z);
 	if (s_setWatch.count("gl"))
 	{
 		static int s_cerror = 0, s_cframe = 0;
