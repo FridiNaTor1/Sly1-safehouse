@@ -10,6 +10,7 @@ GLuint s_activeShaderProgram = (std::numeric_limits<GLuint>::max)();
 #include <safehouse/switch/sly1/deko/backend.h>
 #else
 #include "resource1.h"
+#include "runtime_error.h"
 
 #ifdef CANE_PORTABLE_SHADERS
 #include "embedded_shaders.h"
@@ -28,30 +29,11 @@ GLuint s_activeShaderProgram = (std::numeric_limits<GLuint>::max)();
 
 namespace
 {
+	// The program's one error console (runtime_error.h). Output that already goes to SafeHouse's launcher stays there: a
+	// second console here took the compiler's message, and the fatal error after it, away from the launcher's log.
 	void ShowShaderErrorConsole()
 	{
-		#ifdef _WIN32
-		static bool initialized = false;
-		if (initialized)
-			return;
-
-		initialized = true;
-		if (GetConsoleWindow() == nullptr && AllocConsole() == FALSE)
-			return;
-
-		FILE* stream = nullptr;
-		freopen_s(&stream, "CONOUT$", "w", stdout);
-		freopen_s(&stream, "CONOUT$", "w", stderr);
-		std::cout.clear();
-		std::cerr.clear();
-		SetConsoleTitleW(L"ProjectCane - Shader Error");
-
-		if (HWND consoleWindow = GetConsoleWindow())
-		{
-			ShowWindow(consoleWindow, SW_SHOW);
-			SetForegroundWindow(consoleWindow);
-		}
-		#endif
+		EnsureRuntimeErrorConsole();
 	}
 
 	int ShaderResourceId(const char* filename)
