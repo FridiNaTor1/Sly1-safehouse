@@ -33,6 +33,12 @@
 //                   line per frame with the reverb, volumes and (Windows) the final mix's peaks; Windows: turning it off
 //                   writes the first 30 s of the final mix since it went on, before / after the output saturator, as
 //                   eerie_audio_before_saturator.wav / eerie_audio_after_saturator.wav)
+//   sfx=N           effect sound N as the level's bank has it: flags, limit, volume and its grains
+//   watch=cam       each frame: the camera, its distance from the camera walls and the near plane's corners behind them
+//   watch=snd       ten times a second: the effect sounds alive (AMBs), their voices, the loops among them, the sum of
+//                   their volumes, and each sound's number with its instances / voices / volume; and each sound's
+//                   life in game seconds when it is over (sndend)
+//   watch=joy       the PS2 buttons the game sees held (1 << JOY_BUTTON, hexadecimal) and Sly's state, when they change
 //   watch=NAME      a per-frame log line ("watch NAME ...") after each world update: vault, exit, charm, crfod (the
 //                   Down Home Cooking roosters: alive, pairs touching / overlapping, a line a second; crfodnear: each
 //                   frame a pair is near), mts, music (the
@@ -47,6 +53,10 @@
 #include "../chkpnt.h"
 #include "../clock.h"
 #include "../cm.h"
+#include "../cptn.h"
+#include "../jt.h"
+#include "../mark.h"
+#include "../tn.h"
 #include "../coin.h"
 #include "../credit.h"
 #include "../game.h"
@@ -66,9 +76,12 @@
 #include "../transition.h"
 #include "../xform.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -258,6 +271,29 @@ bool ShTestStep(const std::string& action, const std::string& arg)
 	}
 	else if (action == "watch")
 		s_setWatch.insert(arg);
+	else if (action == "sfx")
+	{
+		const int sfx = std::atoi(arg.c_str());
+		const SND snd = g_mpsfxidsndbnk[sfx];
+		const EFFECTBANK* pbank = static_cast<const EFFECTBANK*>(SbpEnsureBank(snd.ibnk));
+		if (pbank == nullptr || snd.isnd < 0 || snd.isnd >= int(pbank->sounds.size())) return true;
+		const EFFECTBANK::SOUND& sound = pbank->sounds[snd.isnd];
+		std::printf("test: sfx %d bank %d sound %d flags=%X limit=%d volume=%d group=%d pan=%d\n", sfx, snd.ibnk, snd.isnd,
+		            sound.flags, sound.instanceLimit, sound.volume, sound.volumeGroup, sound.pan);
+		for (const EFFECTBANK::GRAIN& grain : sound.grains)
+		{
+			std::printf("test:   grain type=%u delay=%d", grain.type, grain.delay);
+			if (grain.hasTone)
+				std::printf(" priority=%d volume=%d note=%d+%d bend=%d/%d adsr=%04X/%04X flags=%X sample=%X-%X", grain.tone.priority,
+				            grain.tone.volume, grain.tone.centerNote, grain.tone.centerFine, grain.tone.pitchBendLow,
+				            grain.tone.pitchBendHigh, grain.tone.adsr1, grain.tone.adsr2, grain.tone.flags, grain.tone.sampleOffset,
+				            grain.tone.sampleEndOffset);
+			else
+				std::printf(" data=%02X %02X %02X %02X %02X %02X %02X %02X", grain.data[0], grain.data[1], grain.data[2], grain.data[3],
+				            grain.data[4], grain.data[5], grain.data[6], grain.data[7]);
+			std::printf("\n");
+		}
+	}
 	else if (action == "crfodk")
 	{
 		if (g_pcrfodkSpawner != nullptr)
@@ -291,6 +327,98 @@ bool ShTestStep(const std::string& action, const std::string& arg)
 	return true;
 }
 
+// The camera against the level's camera walls (SO::bspcCamera): its place and view, the centre of its collision sphere
+// (the eye before it is moved back by the near clip), the nearest wall's distance from it, and how many of the near
+// plane's four corners lie behind a wall seen from that centre (drawn: the plane of the picture; authored: the 4:3
+// one at sNearClip). A corner behind a wall is a piece of the picture that looks past it.
+static void WatchCamera()
+{
+	CM* pcm = g_pcm;
+	if (pcm == nullptr || g_pjt == nullptr) return;
+	const glm::vec3 posCenter = pcm->cptn.ptn != nullptr || pcm->ccpr > 0 ? pcm->cptn.posEyePrev : pcm->pos;
+	std::vector<SO*> apso;
+	glm::vec3 posMin = posCenter - glm::vec3(600.0f), posMax = posCenter + glm::vec3(600.0f);
+	IntersectSwBoundingBox(g_psw, nullptr, &posMin, &posMax, nullptr, nullptr, apso);
+	float gDistMin = 1e9f;
+	int csbiAll = 0;
+	for (SO* pso : apso)
+	{
+		if (pso == nullptr || pso->bspcCamera.absp.empty()) continue;
+		SBI asbi[64];
+		glm::vec3 pos = posCenter;
+		const int csbi = CsbiIntersectSphereBsp(&pos, S_CmSquishEye, pso->bspcCamera.cbspFull, pso->bspcCamera.absp.data(), nullptr,
+		                                        &pso->geomCameraWorld, 64, asbi);
+		csbiAll += csbi;
+		for (int i = 0; i < csbi; ++i) gDistMin = std::min(gDistMin, asbi[i].gDist + S_CmSquishEye);
+	}
+	const auto CornersBehind = [&](bool fDrawn) {
+		int c = 0;
+		for (int i = 0; i < 4; ++i)
+		{
+			const float x = (i & 1) ? 1.0f : -1.0f, y = (i & 2) ? 1.0f : -1.0f;
+			glm::vec3 pos;
+			if (fDrawn)
+			{
+				const glm::vec4 h = pcm->matClipToWorld * glm::vec4(x, y, -1.0f, 1.0f);
+				pos = glm::vec3(h) / h.w;
+			}
+			else
+			{
+				const glm::vec3 posScreen(x, y, pcm->sNearClip);
+				ConvertCmScreenToWorld(pcm, &posScreen, &pos);
+			}
+			glm::vec3 posFrom = posCenter;
+			float uFrom = 0.0f, uTo = 0.0f;
+			if (!FFindCmClearInterval(0.0f, int(apso.size()), apso.data(), &posFrom, &pos, &uFrom, &uTo) || uFrom > 0.0f || uTo < 1.0f) ++c;
+		}
+		return c;
+	};
+	std::printf("watch cam f=%d t=%.3f pos=%.1f %.1f %.1f fwd=%.3f %.3f %.3f center=%.1f %.1f %.1f sly=%.1f %.1f %.1f r=%.1f wall=%.1f walls=%d "
+	            "behind=%d behind43=%d squish=%d near=%.1f cpp=%d ftnd=%d\n", g_cframe, g_clock.t, pcm->pos.x, pcm->pos.y, pcm->pos.z,
+	            pcm->mat[0].x, pcm->mat[0].y, pcm->mat[0].z, posCenter.x, posCenter.y, posCenter.z, g_pjt->xf.posWorld.x,
+	            g_pjt->xf.posWorld.y, g_pjt->xf.posWorld.z, pcm->sRadiusNearClip, gDistMin, csbiAll, CornersBehind(true),
+	            CornersBehind(false), pcm->cptn.ptn == nullptr || !pcm->cptn.ptn->fNoSquish, pcm->sRenderNearClip,
+	            pcm->ccpr > 0 ? int(pcm->acpr[0].cpp) : -1, int(pcm->cptn.ftnd));
+}
+
+// The effect sounds: what piles up or never ends shows as a growing count of one sound.
+static void WatchSounds()
+{
+	struct LIFE { int sfx; float tStarted, tSeen; };
+	static std::map<int, LIFE> s_mpserlife;
+	std::map<int, LIFE> mpserlife;
+	for (const std::unique_ptr<AMB>& pamb : g_psw->ambOwners)
+		if (pamb) mpserlife[pamb->iSerial] = { int(pamb->sfxid), pamb->tStarted, g_clock.t };
+	for (const auto& [iserial, life] : s_mpserlife)
+		if (!mpserlife.count(iserial)) std::printf("watch sndend f=%d sfx=%d life=%.2f\n", g_cframe, life.sfx, life.tSeen - life.tStarted);
+	s_mpserlife = mpserlife;
+	static int s_iframe = 0;
+	if (++s_iframe % 6 != 0) return;
+	struct COUNT { int camb = 0, cvoice = 0, cloop = 0; float uVol = 0.0f; };
+	std::map<int, COUNT> mpsfxcount;
+	COUNT total;
+	for (const std::unique_ptr<AMB>& pamb : g_psw->ambOwners)
+	{
+		if (!pamb) continue;
+		COUNT& count = mpsfxcount[int(pamb->sfxid)];
+		++count.camb, ++total.camb;
+		for (const EFFECTVOICE& voice : pamb->voices)
+		{
+			if (voice.voice == nullptr) continue;
+			const float uVol = voice.soundVolume * voice.toneVolume * pamb->volAttenuated * pamb->autoVolumeScale *
+			                   float(voice.envelopeLevel) / 32767.0f;
+			++count.cvoice, ++total.cvoice;
+			count.cloop += voice.loop, total.cloop += voice.loop;
+			count.uVol += uVol, total.uVol += uVol;
+		}
+	}
+	std::printf("watch snd f=%d t=%.2f amb=%d voice=%d loop=%d vol=%.3f", g_cframe, g_clock.t, total.camb, total.cvoice,
+	            total.cloop, total.uVol);
+	for (const auto& [sfx, count] : mpsfxcount)
+		std::printf(" %d:%d/%d/%.3f", sfx, count.camb, count.cvoice, count.uVol);
+	std::printf("\n");
+}
+
 void ShTestFrame()
 {
 	if (s_setWatch.empty() || g_psw == nullptr) return;
@@ -313,6 +441,18 @@ void ShTestFrame()
 			std::printf("watch exit f=%d oid=%d exits=%d t=%.2f\n", g_cframe, int(pexit->oid), int(pexit->exits),
 			            g_clock.t - pexit->tExits);
 		}
+	if (s_setWatch.count("cam")) WatchCamera();
+	if (s_setWatch.count("snd")) WatchSounds();
+	if (s_setWatch.count("joy") && g_pjt != nullptr)
+	{
+		static uint32_t s_grf = ~0u;
+		static int s_jts = -1;
+		uint32_t grf = 0;
+		for (int button = 0; button < BTN_MAX; ++button) grf |= uint32_t(g_joy.current[JOY_BUTTON(button)]) << button;
+		if (grf != s_grf || int(g_pjt->jts) != s_jts)
+			std::printf("watch joy f=%d t=%.2f held=%X state=%d\n", g_cframe, g_clock.t, unsigned(grf), int(g_pjt->jts));
+		s_grf = grf, s_jts = int(g_pjt->jts);
+	}
 	if (s_setWatch.count("charm"))
 		for (LO* plo : AploOfCid(CID_CHARM))
 			if (static_cast<DPRIZE*>(plo)->dprizes != DPRIZES_Removed)

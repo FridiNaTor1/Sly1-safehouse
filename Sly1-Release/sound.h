@@ -99,6 +99,7 @@ struct AMB
     int fOutOfRange;
     int fAttached;
     int fStopped;
+    int fSilent = 0;   // continuous and out of range: not played (the original's +0x40, UpdateSounds' alone)
     float volAttenuated;
     float pan;
     float frq;

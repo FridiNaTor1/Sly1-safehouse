@@ -1576,6 +1576,7 @@ void DeleteWorld(SW *psw)
 
 	g_psw = nullptr;
 	g_pcm = nullptr;
+	FreeFrames();
 
 	baseRenderDistance = 0.0;
 

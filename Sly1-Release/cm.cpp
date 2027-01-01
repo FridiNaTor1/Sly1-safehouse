@@ -384,17 +384,27 @@ void RecalcCm(CM* pcm)
 
 	// Only rendering and the extracted world-space frustum use the display
 	// aspect, preserving the wider view without altering gameplay camera logic.
-	// A Hor+ view can place its near-plane corners outside the authored PS2
-	// collision sphere. Pull only the drawn near plane inward until those
-	// corners fit inside the retail extent. Growing the collision sphere would
-	// move the camera and change gameplay, so sNearClip itself stays untouched.
+	// The camera keeps a sphere of sRadiusNearClip, sNearClip in front of the eye,
+	// out of the walls: exactly around the PS2 view's near plane, so that no wall is
+	// ever cut open. The corners of a wider view's near plane would lie outside it
+	// (and players see behind the wall there). Pull only the drawn near plane in
+	// until its corners lie on that sphere again: with n its distance and e the
+	// view's half diagonal per unit of distance, (s - n)^2 + (n e)^2 = (s eRetail)^2.
+	// Beyond 3.8:1 no plane fits: the one with its corners nearest to the sphere.
+	// Growing the sphere would move the camera and change gameplay, so sNearClip
+	// and sRadiusNearClip stay untouched.
 	const float retailNearExtent = yScreenRange *
 		sqrtf(gameplayAspect * gameplayAspect + 1.0f);
 	const float renderNearExtent = tanf(renderFov * 0.5f) *
 		sqrtf(renderAspect * renderAspect + 1.0f);
-	const float renderNearClip = renderNearExtent > retailNearExtent
-		? pcm->sNearClip * (retailNearExtent / renderNearExtent)
-		: pcm->sNearClip;
+	float renderNearClip = pcm->sNearClip;
+	if (renderNearExtent > retailNearExtent)
+	{
+		const float a = 1.0f + renderNearExtent * renderNearExtent;
+		const float d = 1.0f - a * (1.0f - retailNearExtent * retailNearExtent);
+		renderNearClip = pcm->sNearClip * (1.0f + sqrtf(std::max(0.0f, d))) / a;
+	}
+	pcm->sRenderNearClip = renderNearClip;
 
 	BuildProjectionMatrix(renderFov, renderAspect, renderNearClip,
 		pcm->sFarClip, pcm->matProj);
@@ -786,7 +796,7 @@ void UpdateCmFade(CM* pcm)
 	{
 		ALO* paloFade = pcm->apaloFade[i];
 
-		if (paloFade == nullptr || !paloFade->fBusy)
+		if (paloFade == nullptr || !paloFade->fForceCameraFade)
 			continue;
 
 		posMin = glm::min(posMin, paloFade->xf.posWorld);

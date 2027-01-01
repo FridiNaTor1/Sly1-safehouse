@@ -28,3 +28,5 @@ class CFrame : public std::enable_shared_from_this<CFrame>
 };
 
 std::shared_ptr <CFrame> PframeNew();
+// With the world they belong to: empties all frames, so that they let go of each other
+void FreeFrames();

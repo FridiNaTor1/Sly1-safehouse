@@ -708,9 +708,10 @@ void JOY::Update(GLFWwindow* window)
     const bool fRhythmKeys = this == &g_joy && sly1actions::RhythmKeysLive(fMenu);
     // The cutscene / conversation skip's own key and pad button (pcinput.h g_skipKeyBinding / g_skipPadBinding): while a
     // scene can be skipped (or the skip's input is still held from a skip) they only skip: no PS2 button of theirs is
-    // pressed (Enter is no Start, R1 opens no binocucom). skipcut.h reads them.
-    const bool fSkipCaptured = this == &g_joy && FShSkipInputCaptured();
-    const int keySkipMasked = fSkipCaptured ? g_skipKeyBinding : GLFW_KEY_UNKNOWN;
+    // pressed (Enter is no Start, R1 opens no binocucom), but for a button of the play during a conversation. skipcut.h
+    // reads them.
+    const bool fSkipCaptured = this == &g_joy && FShSkipInputCaptured(true);
+    const int keySkipMasked = this == &g_joy && FShSkipInputCaptured(false) ? g_skipKeyBinding : GLFW_KEY_UNKNOWN;
     const int padSkipMasked = fSkipCaptured ? g_skipPadBinding : -1;
     for (int button = 0; button < BTN_MAX; ++button)
     {

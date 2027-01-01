@@ -14,7 +14,10 @@
 // Binocucom conversations (Bentley's calls, no letterbox: the player still moves) take the same hold, replacing
 // upstream's Dialogue Skip Controls (L1 a line, R1 the conversation): the skip ends the conversation as the original
 // ends one heard before with L1 / R1 (its remaining events run at once, dialog.cpp FinishDialogEvents). The vault
-// combination's conversation and those the game marks unskippable are never skipped.
+// combination's conversation and those the game marks unskippable are never skipped. The player moves during them, so a
+// skip bound to one of the buttons of the play (Circle, say) stays that button too, before, during and after the hold: a
+// Sly who hides or sneaks with it goes on doing so. (The button held when the conversation starts skips nothing until it
+// is pressed again.)
 //
 // A skip never cuts anything: the game itself runs to the cutscene's natural end, fast (many steps of 1/60 s each
 // displayed frame, nothing drawn, the sound muted and the dialogue lines timed by the game clock instead of the sound
@@ -43,9 +46,10 @@ void ShUpdateSkipCut(float dtReal);
 void ShSetSkipInput(bool fHeld);
 // A scene that can be skipped now (a cutscene or a binocucom conversation).
 bool FShSkipSceneLive();
-// The skip's input only skips now (a scene or a movie that can be skipped, a skip running, or the input still held from
-// a skip): Input.cpp presses no PS2 button with it.
-bool FShSkipInputCaptured();
+// The skip's input (its pad button or its key) only skips now (a scene or a movie that can be skipped, a skip running, or
+// the input still held from a skip): Input.cpp presses no PS2 button with it. During a conversation, and until the
+// input that skipped it is released, not when it is one of the buttons Sly is played with.
+bool FShSkipInputCaptured(bool fPad);
 // The game loop runs many steps this frame (the cutscene is being skipped).
 bool FShSkipCutFastForward();
 // After a fast-forward step: false when the skip is over (the cutscene ended, a movie or a level change is pending, or

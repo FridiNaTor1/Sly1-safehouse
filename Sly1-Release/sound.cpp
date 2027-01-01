@@ -3972,6 +3972,7 @@ void StartSound(SFXID sfxid, AMB** ppamb, ALO* palo, glm::vec3* ppos, float sSta
 	amb->rDoppler = uDoppler;
 	amb->fContinuous = continuous ? 1 : 0;
 	amb->fOutOfRange = outOfRange ? 1 : 0;
+	amb->fSilent = continuous && outOfRange ? 1 : 0;
 	amb->fAttached = positioned || recurring;
 	amb->lmRepeat = plmRepeat ? *plmRepeat : LM{ -1.0f, 0.0f };
 	amb->lmRepDist = plmRepDist ? *plmRepDist : LM{ -1.0f, 0.0f };
@@ -5772,7 +5773,9 @@ static void DiscardAmbientEngineVoices(bool restartPersistentSounds)
 		amb.voice = nullptr;
 		if (!restartPersistentSounds || amb.fStopped || static_cast<int>(amb.sfxid) == -2)
 			continue;
-		if (amb.fContinuous && !amb.fOutOfRange)
+		if (amb.fContinuous && amb.fSilent)
+			continue;
+		if (amb.fContinuous)
 		{
 			amb.nextGrain = 0;
 			amb.grainCountdown = 0;
@@ -6698,7 +6701,6 @@ void UpdateSounds()
 				continue;
 			}
 			CleanEffectVoices(amb);
-			const bool wasOutOfRange = amb.fOutOfRange != 0;
 			if (amb.fAttached && !amb.fStopped)
 				SetPambVol(&amb, amb.uVolAtSource);
 
@@ -6708,8 +6710,11 @@ void UpdateSounds()
 				completed.push_back(&amb);
 				continue;
 			}
-			if (amb.fContinuous && amb.fOutOfRange && !wasOutOfRange)
+			// (fOutOfRange also changes when the sound's owner sets its volume, as Sly's boat on Piranha Lake does every
+			// frame: whether the sound is playing needs its own flag)
+			if (amb.fContinuous && amb.fOutOfRange && !amb.fSilent)
 			{
+				amb.fSilent = 1;
 				// Retail stops an inaudible continuous hardware voice and recreates it
 				// on re-entry instead of leaving a muted loop consuming a voice.
 				for (EFFECTVOICE& active : amb.voices)
@@ -6722,10 +6727,11 @@ void UpdateSounds()
 				amb.voice = nullptr;
 				amb.handlerDone = true;
 			}
-			else if (amb.fContinuous && !amb.fOutOfRange && wasOutOfRange &&
-				amb.voices.empty())
+			else if (amb.fContinuous && !amb.fOutOfRange && amb.fSilent)
 			{
-				restartEffectHandler(amb);
+				amb.fSilent = 0;
+				if (amb.voices.empty())
+					restartEffectHandler(amb);
 			}
 
 			if (recurring && amb.handlerDone && amb.voices.empty() &&
