@@ -1570,6 +1570,11 @@ void DrawGlob(RPL* prpl)
 		}
 
 		pdrawgl->unSelfIllum = sub.unSelfIllum;
+#if defined(CANE_SAFEHOUSE)
+		if (g_fCacheFill && prpl->ro.trlk == TRLK_Relight && pdrawgl->rko == 1)
+			cane::vkgame::FillCache(glGlobShader.ID, sub.baseVertex, static_cast<int>(sub.vertexCount),
+				static_cast<unsigned>(IdrawglCurrent()));
+#endif
 		const auto pfndraw = prpl->presentationTv ? DrawTranslucent : pglob->PFNDRAW;
 		pfndraw(sub.baseVertex, sub.firstIndex, sub.indexCount);
 	}
@@ -1578,6 +1583,11 @@ void DrawGlob(RPL* prpl)
 	PdrawglEdit();
 	pdrawgl->fSkin = 0;
 	pdrawgl->fPose = 0;
+
+#if defined(CANE_SAFEHOUSE)
+	if (g_fCacheFill && pglob->fThreeWay == 1 && prpl->ro.trlk == TRLK_Baked)
+		cane::vkgame::NoteCacheRead(pglob->ssboCachedMaterial);
+#endif
 
 	if (prpl->ro.trlk == TRLK_Relight)
 	{

@@ -105,6 +105,8 @@ void DrawQuad(int iquad, int rko, int trlk)
 	draw.rko = rko;
 	draw.projectedVolumeColor = glm::vec4(1.0f);
 	const int idraw = AppendArrayStream(&drawStream, &draw, sizeof(draw));
+	if (rko == 1 && trlk == TRLK_Relight)
+		cane::vkgame::FillCache(glGlobShader.ID, iquad * 4, 4, static_cast<unsigned>(idraw));   // (as DrawGlob)
 	glDrawElementsInstancedBaseVertexBaseInstance(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr, 1, iquad * 4,
 		static_cast<GLuint>(idraw));
 }
@@ -313,15 +315,15 @@ void ShGpuCheck()
 	const int cfail = szFail != nullptr ? std::atoi(szFail) : 0;
 	GLint aviewport[4] = {};
 	glGetIntegerv(GL_VIEWPORT, aviewport);
-	static const char* const aszPath[] = { "as usual", "no lighting cache in the vertex stage", "every pass stored",
-		"records without persistent mappings" };
-	for (int path = 0; path < 4; ++path)
+	static const char* const aszPath[] = { "as usual", "the lighting cache from a compute stage", "no lighting cache",
+		"every pass stored", "records without persistent mappings" };
+	for (int path = 0; path < 5; ++path)
 	{
-		if (path == 1 && !cane::vkgame::DropVertexStores(glGlobShader.ID))
+		if ((path == 1 || path == 2) && !cane::vkgame::DropVertexStores(glGlobShader.ID, path == 1))
 			continue;
-		if (path == 2)
-			cane::vkgame::StoreAlways(true);
 		if (path == 3)
+			cane::vkgame::StoreAlways(true);
+		if (path == 4)
 			SetPersistentStreams(false);
 		std::string wrong = DrawAndCompare();
 		if (path < cfail)
@@ -331,14 +333,15 @@ void ShGpuCheck()
 			wrong.empty() ? "" : ": ", wrong.c_str());
 		if (wrong.empty())
 			break;
-		if (path == 3)
+		if (path == 4)
 		{
 			// (none helps: the slow steps would only cost speed)
 			cane::vkgame::StoreAlways(false);
 			SetPersistentStreams(true);
-			std::printf("GPU check: no path draws the scene right; the game goes on with \"%s\"\n", aszPath[1]);
+			std::printf("GPU check: no path draws the scene right; the game goes on with \"%s\"\n", aszPath[2]);
 		}
 	}
+	g_fCacheFill = cane::vkgame::CacheFilled(glGlobShader.ID);
 	std::fflush(stdout);
 	// (the renderer's start as it was: the world's load sets the rest)
 	glGlobShader.Use();
@@ -356,7 +359,10 @@ void ShPictureLog()
 	static size_t s_itime = 0;
 	if (!s_fOn || s_itime >= std::size(s_atime) || glfwGetTime() < s_atime[s_itime])
 		return;
-	++s_itime;
+	// (one line for all the times that have passed: the first frames may come late)
+	do
+		++s_itime;
+	while (s_itime < std::size(s_atime) && glfwGetTime() >= s_atime[s_itime]);
 	const auto szPicture = [](int picture) { return picture > 0 ? "has a picture" : picture == 0 ? "is black" : "cannot be read"; };
 	std::printf("Picture after %.0f s: the scene %s, the window %s\n", glfwGetTime(), szPicture(cane::vkgame::Picture(g_gl.fbo)),
 		szPicture(cane::vkgame::Picture(0)));

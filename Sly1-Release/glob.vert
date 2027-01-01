@@ -192,10 +192,19 @@ layout(std430, binding = 6) readonly buffer WARPSTATE
     vec4 warpState[];
 };
 
-// CANE_NOVTXSTORE: the GPU allows no storage writes in the vertex stage (Vulkan
-// without vertexPipelineStoresAndAtomics). There is no cache then: each baked
-// draw computes the static lighting the cache would hold.
-#ifndef CANE_NOVTXSTORE
+// A GPU without storage writes in the vertex stage (Vulkan without
+// vertexPipelineStoresAndAtomics) gets its cache from a compute stage, built from
+// this file (cmake/vulkan_shaders.py):
+//   CANE_CACHEFILL  that compute stage: a relit draw's vertices up to the cache
+//   CANE_CACHEREAD  the vertex stage beside it: a relit draw reads the cache too
+//   CANE_NOVTXSTORE no compute stage either: no cache, each baked draw computes
+//                   the lighting at the object's present place
+#if defined(CANE_CACHEREAD)
+layout(std430, binding = 7) readonly buffer CACHEDLIGHTING
+{
+    MATERIAL cachedMaterial[];
+};
+#elif !defined(CANE_NOVTXSTORE)
 layout(std430, binding = 7) buffer CACHEDLIGHTING
 {
     MATERIAL cachedMaterial[];
@@ -382,6 +391,12 @@ void main()
     vertexColor = color;
     texcoord = uvLocal;
 
+#ifdef CANE_CACHEFILL
+    InitGlobLighting();
+    ApplyStaticLightsRelight();
+    ProcessGlobLighting();
+    CacheWriteMaterial();
+#else
     if (rko == RKO_ThreeWay)
         StartThreeWay();
 
@@ -444,6 +459,7 @@ void main()
     if (farDepth != 0)
         gl_Position.z = gl_Position.w;
 #endif
+#endif // CANE_CACHEFILL
 }
 
 void ApplyWarp(inout vec4 vLocal, inout vec2 uvLocal)
@@ -551,11 +567,16 @@ void StartThreeWay()
 
         // Static bake
         case TRLK_Relight:
+#ifdef CANE_CACHEREAD
+        // (baked ahead of the render pass by CANE_CACHEFILL)
+        CacheReadMaterial();
+#else
         InitGlobLighting();
         ApplyStaticLightsRelight();
         ProcessGlobLighting();
         // Bake static lights
         CacheWriteMaterial();
+#endif
         // Show dynamic this frame
         if (op.fDynamicLight == 1)
             AddDynamicMaterial();
@@ -1044,6 +1065,7 @@ bool ShadowIntersectsSphere(SHADOW shadow, vec3 objectCenter, float objectRadius
 }
 
 #ifndef CANE_NOVTXSTORE
+#ifndef CANE_CACHEREAD
 void CacheWriteMaterial()
 {
     if (gl_VertexID < 0 || gl_VertexID >= cachedMaterial.length())
@@ -1053,6 +1075,7 @@ void CacheWriteMaterial()
     cachedMaterial[gl_VertexID].midtone = material.midtone;
     cachedMaterial[gl_VertexID].light   = material.light;
 }
+#endif
 
 void CacheReadMaterial()
 {

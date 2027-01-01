@@ -572,6 +572,9 @@ void GL::StartGL(bool fVisible)
 	glslDyshfSkin        = glGetUniformLocation(glDyshadow.ID, "fSkin");
 
 	glGlobShader.Init("glob.vert", NULL, "glob.frag");
+#if defined(CANE_SAFEHOUSE)
+	g_fCacheFill = cane::vkgame::CacheFilled(glGlobShader.ID);
+#endif
 	// GL guarantees SSBO ranges of at least 16 MB.
 	InitArrayStream(&ropStream, ROGL_SSBO_BINDING, sizeof(ROGL), GLsizeiptr(16 << 20) / GLsizeiptr(sizeof(ROGL)));
 	InitArrayStream(&drawStream, DRAW_SSBO_BINDING, sizeof(DRAWGL), DRAW_INDEX_COUNT);
@@ -1749,6 +1752,9 @@ GLint glslBlipCurrentTime = -1;
 GLint glslBlipDtFrame = -1;
 GLint glslBlipCameraMat = -1;
 GLint glslBlipAlphaPass = -1;
+#if defined(CANE_SAFEHOUSE)
+bool g_fCacheFill = false;
+#endif
 GLuint glslLsmShadow = 0;
 GLuint glslLsmDiffuse = 0;
 GLuint glslFogType = 0;
