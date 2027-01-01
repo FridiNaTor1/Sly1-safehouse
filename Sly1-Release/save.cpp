@@ -14,6 +14,7 @@
 #include "safehouse/settings.h"
 #endif
 #include "safehouse/trophies.h"
+#include "safehouse/parisreplay.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -1107,6 +1108,9 @@ bool SaveCurrentGameToDisk(SAVEDATA* psaveData)
         return false;
 
     GS snapshot = *g_pgsCur;
+#if defined(CANE_SAFEHOUSE)
+    ShParisReplaySave(snapshot);
+#endif
     // Existing slot menus use dt == 0 to mean "empty". Preserve that
     // convention while still allowing a brand-new game to be saved before
     // its first gameplay tick.
@@ -1202,6 +1206,9 @@ int LoadCurrentSave(SAVEDATA* psaveData)
 
     // GS is entirely persistent value data; it contains no runtime pointers.
     *g_pgsCur = *src;
+#if defined(CANE_SAFEHOUSE)
+    ShParisReplayDrop();
+#endif
     ShTrophySaveLoaded();   // (safehouse/trophies.h: what the save proves is given at once)
     ApplyVibrationSetting(g_pgsCur);
     const ptrdiff_t slot = psaveData->pgsCurrentSave - psaveData->saveData;

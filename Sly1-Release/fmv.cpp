@@ -14,6 +14,7 @@
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/skipcut.h"
 #include "safehouse/launcher.h"
+#include "safehouse/parisreplay.h"
 #endif
 
 #include <atomic>
@@ -191,12 +192,7 @@ namespace
         LEVELINFO* plevel = PlevelInfoFromId(LEVELID_Paris);
         if (plevel == nullptr || g_pgsCur == nullptr || g_wipe.wipes != WIPES_Idle)
             return;
-        // The level as in a new game (its talks, its checkpoint, the vault); no progress is counted in it, and its
-        // play time goes on.
-        LS& ls = g_pgsCur->aws[GAMEWORLD_Intro].als[LEVELID_Paris];
-        const float dt = ls.dt;
-        ls = LS{};
-        ls.dt = dt;
+        ShParisReplayStart();     // (the level as in a new game; the player's own record of it comes back after it)
         PopUiActiveBlot(&g_ui);   // (the films, then the Hideout's choice, as a first visit to a world does)
         PopUiActiveBlot(&g_ui);
         WipeToWorldWarp(plevel, OID_Nil, WIPEK_Keyhole);

@@ -28,6 +28,7 @@
 #include "safehouse/hudbox.h"
 #if defined(CANE_SAFEHOUSE)
 #include "safehouse/shadownet.h"
+#include "safehouse/parisreplay.h"
 #endif
 #include <algorithm>
 #include <cmath>
@@ -966,7 +967,7 @@ void SetPromptPrk(PROMPT* pprompt)
                     include = false;
 #if defined(CANE_SAFEHOUSE)
                     // (the Interpol headquarters played again from the Hideout, fmv.cpp: back out of it)
-                    if (g_pgsCur->worldLevelCur == WORLDLEVEL_2 && g_pgsCur->aws[GAMEWORLD_Intro].als[WORLDLEVEL_3].dt > 0.0f)
+                    if (FShParisReplay())
                     {
                         include = true;
                         response = RESPK_ExitToHideout;
