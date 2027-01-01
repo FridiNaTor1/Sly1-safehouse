@@ -964,6 +964,14 @@ void SetPromptPrk(PROMPT* pprompt)
                 if (g_pgsCur->gameWorldCur == GAMEWORLD_Intro)
                 {
                     include = false;
+#if defined(CANE_SAFEHOUSE)
+                    // (the Interpol headquarters played again from the Hideout, fmv.cpp: back out of it)
+                    if (g_pgsCur->worldLevelCur == WORLDLEVEL_2 && g_pgsCur->aws[GAMEWORLD_Intro].als[WORLDLEVEL_3].dt > 0.0f)
+                    {
+                        include = true;
+                        response = RESPK_ExitToHideout;
+                    }
+#endif
                 }
                 else if (g_pgsCur->gameWorldCur == GAMEWORLD_Clockwerk ||
                     g_pgsCur->worldLevelCur == WORLDLEVEL_Hub ||
