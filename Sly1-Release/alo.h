@@ -43,10 +43,11 @@ enum MTLK : int
 	MTLK_Ice = 6,
 	MTLK_Tire = 7,
 	MTLK_Velcro = 8,
-	MTLK_NoBounce = 9,
-	MTLK_NoFriction = 10,
-	MTLK_NoFrictionElastic = 11,
-	MTLK_Max = 12
+	MTLK_SandNoBounce = 9,	// new in the released game
+	MTLK_NoBounce = 10,
+	MTLK_NoFriction = 11,
+	MTLK_NoFrictionElastic = 12,
+	MTLK_Max = 13
 };
 enum ZONS : unsigned int
 {

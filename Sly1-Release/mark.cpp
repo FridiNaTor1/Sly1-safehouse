@@ -13,10 +13,16 @@ XP* AllocSwXp(SW* psw)
     return pxp;
 }
 
+// (a level's file may name one that does not exist)
+static int IMtlk(MTLK mtlk)
+{
+    return mtlk >= 0 && mtlk < MTLK_Max ? mtlk : MTLK_Default;
+}
+
 float MuFromAmtlk(MTLK* amtlk)
 {
-    const MTLKWA& a = s_mpmtlkwaMu[static_cast<int>(amtlk[0])];
-    const MTLKWA& b = s_mpmtlkwaMu[static_cast<int>(amtlk[1])];
+    const MTLKWA& a = s_mpmtlkwaMu[IMtlk(amtlk[0])];
+    const MTLKWA& b = s_mpmtlkwaMu[IMtlk(amtlk[1])];
 
     float mu = (a.a + b.a) / (a.w + b.w);
 
@@ -31,8 +37,8 @@ float MuFromAmtlk(MTLK* amtlk)
 
 float ElasFromAmtlk(MTLK* amtlk)
 {
-    const MTLKWA& a = s_mpmtlkwaElas[static_cast<int>(amtlk[0])];
-    const MTLKWA& b = s_mpmtlkwaElas[static_cast<int>(amtlk[1])];
+    const MTLKWA& a = s_mpmtlkwaElas[IMtlk(amtlk[0])];
+    const MTLKWA& b = s_mpmtlkwaElas[IMtlk(amtlk[1])];
 
     float elas = (a.a + b.a) / (a.w + b.w);
 
@@ -1312,34 +1318,37 @@ int IsurfFromBspSurf(const GEOM& geom, const SURF* psurf)
     return static_cast<int>(psurf - asurfBase);
 }
 
-MTLKWA s_mpmtlkwaMu[12] = 
+// The released game has 13 materials, the prototype had 12: bullets carry the last one, without friction and with their whole bounce
+MTLKWA s_mpmtlkwaMu[MTLK_Max] =
 {
-    { 1.0f, 0.5f  },
-    { 3.0f, 2.4f  },
-    { 1.0f, 0.4f  },
-    { 1.0f, 0.5f  },
-    { 1.0f, 0.4f  },
-    { 1.0f, 1.0f  },
-    { 5.0f, 0.5f  },
-    { 1.0f, 1.5f  },
-    { 3.0f, 1.5f  },
-    { 1.0f, 0.5f  },
     { 1.0f, 0.5f   },
+    { 3.0f, 2.4f   },
+    { 1.0f, 0.4f   },
+    { 1.0f, 0.5f   },
+    { 1.0f, 0.4f   },
+    { 1.0f, 1.0f   },
+    { 5.0f, 0.5f   },
+    { 1.0f, 1.5f   },
+    { 3.0f, 1.5f   },
+    { 3.0f, 2.4f   },
+    { 1.0f, 0.5f   },
+    { 1.0f, -10.0f },
     { 1.0f, -10.0f },
 };
 
-MTLKWA s_mpmtlkwaElas[12] = 
+MTLKWA s_mpmtlkwaElas[MTLK_Max] =
 {
-    { 1.0f, 0.5f },
-    { 5.0f, 1.0f },
-    { 1.0f, 0.8f },
-    { 1.0f, 0.4f },
-    { 1.0f, 0.6f },
-    { 1.0f, 0.9f },
-    { 1.0f, 0.1f },
+    { 1.0f, 0.5f  },
+    { 5.0f, 1.0f  },
+    { 1.0f, 0.8f  },
+    { 1.0f, 0.4f  },
+    { 1.0f, 0.6f  },
+    { 1.0f, 0.9f  },
+    { 1.0f, 0.1f  },
     { 1.0f, -1.0f },
     { 1.0f, -1.0f },
     { 1.0f, -1.0f },
     { 1.0f, -1.0f },
-    { 1.0f, 1.0f },
+    { 1.0f, 0.5f  },
+    { 1.0f, 1.0f  },
 };
