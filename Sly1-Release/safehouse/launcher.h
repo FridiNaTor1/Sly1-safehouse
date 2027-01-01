@@ -27,6 +27,8 @@ bool FShTouchCinematic();
 void ShTouchRumble(int joystickId, uint8_t highSpeedMotor, uint8_t lowSpeedMotor);
 // --gl-selftest (selftest.cpp): the window, the context and every program, 30 frames; 0 when nothing failed.
 int ShGlSelfTest();
+// --rumble-selftest (selftest.cpp): the vibration patterns' ends, without a disc or a pad; 0 when nothing failed.
+int ShRumbleSelfTest();
 
 // runtime_error.cpp: the crash handlers.
 void ShInstallCrashHandlers();

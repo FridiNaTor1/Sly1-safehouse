@@ -692,6 +692,8 @@ int RunApplication(const std::vector<std::string>& arguments)
 		ShSpeedrunInit();   // (safehouse/shadownet.h: the launcher's speedrunner mode)
 		if (FShArgument("--gl-selftest"))
 			return ShGlSelfTest();
+		if (FShArgument("--rumble-selftest"))
+			return ShRumbleSelfTest();
 #else
 		cane::ConfigureRuntime(arguments);
         RefreshContentPackage(cane::DataDirectory());

@@ -24,6 +24,7 @@ const std::set<std::string> kValueOptions = {
 };
 const std::set<std::string> kSwitches = {
 	"--gl-selftest",     // the renderer's start without a disc (selftest.cpp)
+	"--rumble-selftest", // the vibration patterns without a pad (selftest.cpp)
 };
 
 std::map<std::string, std::string> s_values;

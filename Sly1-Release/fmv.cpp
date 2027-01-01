@@ -7,6 +7,7 @@
 #include "sound.h"
 #include "transition.h"
 #include "ui.h"
+#include "wipe.h"
 #include "gl.h"
 #include "runtime_error.h"
 #include "../platform/platform.h"
@@ -162,6 +163,46 @@ namespace
         return partialMatch;
     }
 
+#if defined(CANE_SAFEHOUSE)
+    // (SafeHouse, not the original's) Bentley's films have one more entry under them: SQUARE plays the Interpol
+    // headquarters in Paris again. The Hideout is reached only through that level, so it is always offered.
+    constexpr int LEVELID_Paris = 0x003;
+    constexpr float REPLAY_TEXT_SCALE = 0.75f;
+
+    std::string StrReplayParis()
+    {
+        const LEVELINFO* plevel = PlevelInfoFromId(LEVELID_Paris);
+        if (plevel == nullptr) return {};
+        const char* name = PchzFriendlyFromLevelId(LEVELID_Paris);
+        if (FLocalizedText())
+            if (const char* localized = ContentLocalizedText(25 + static_cast<std::size_t>(plevel - g_levelTable)))
+                name = localized;
+        return std::string("&2S&.: ") + name;
+    }
+
+    float DyReplayParis(const FMVMENU* pfmvmenu)
+    {
+        return StrReplayParis().empty() ? 0.0f
+            : static_cast<float>(pfmvmenu->pfont->m_dyUnscaled) * pfmvmenu->pfont->m_ryScale * REPLAY_TEXT_SCALE;
+    }
+
+    void ReplayParis()
+    {
+        LEVELINFO* plevel = PlevelInfoFromId(LEVELID_Paris);
+        if (plevel == nullptr || g_pgsCur == nullptr || g_wipe.wipes != WIPES_Idle)
+            return;
+        // The level as in a new game (its talks, its checkpoint, the vault); no progress is counted in it, and its
+        // play time goes on.
+        LS& ls = g_pgsCur->aws[GAMEWORLD_Intro].als[LEVELID_Paris];
+        const float dt = ls.dt;
+        ls = LS{};
+        ls.dt = dt;
+        PopUiActiveBlot(&g_ui);   // (the films, then the Hideout's choice, as a first visit to a world does)
+        PopUiActiveBlot(&g_ui);
+        WipeToWorldWarp(plevel, OID_Nil, WIPEK_Keyhole);
+    }
+#endif
+
     bool EnsureFmvMenuSize(FMVMENU* pfmvmenu, CFontBrx* pfontIcons)
     {
         if (pfmvmenu == nullptr || pfmvmenu->pfont == nullptr || pfontIcons == nullptr)
@@ -177,8 +218,11 @@ namespace
         const float previewHeight = static_cast<float>(pfontIcons->m_dyUnscaled)
             * pfontIcons->m_ryScale * previewScale;
         const float menuWidth = 90.0f + previewWidth * 4.0f;
-        const float menuHeight = static_cast<float>(pfmvmenu->pfont->m_dyUnscaled)
+        float menuHeight = static_cast<float>(pfmvmenu->pfont->m_dyUnscaled)
             * pfmvmenu->pfont->m_ryScale + 60.0f + previewHeight * 4.0f;
+#if defined(CANE_SAFEHOUSE)
+        menuHeight += DyReplayParis(pfmvmenu);
+#endif
 
         if (std::abs(pfmvmenu->dx - menuWidth) > 0.01f ||
             std::abs(pfmvmenu->dy - menuHeight) > 0.01f)
@@ -1058,6 +1102,15 @@ void UpdateFmvMenuActive(FMVMENU* pfmvmenu, JOY* pjoy)
         return;
     }
 
+#if defined(CANE_SAFEHOUSE)
+    if (pjoy->IsPressed(BTN_SQUARE) && !StrReplayParis().empty())
+    {
+        pjoy->SetHandled(BTN_SQUARE);
+        ReplayParis();
+        return;
+    }
+#endif
+
     const int dx = pjoy->DxSelectionJoy(g_clock.tReal);
     const int dyInput = pjoy->DySelectionJoy(g_clock.tReal);
     if (dx == 0 && dyInput == 0)
@@ -1130,6 +1183,23 @@ void DrawFmvMenu(FMVMENU* pfmvmenu)
     pfmvmenu->pfont->PushScaling(scaleX, scaleY);
     pfmvmenu->pfont->DrawPchz(title, &textBox);
     pfmvmenu->pfont->PopScaling();
+
+#if defined(CANE_SAFEHOUSE)
+    if (std::string strReplay = StrReplayParis(); !strReplay.empty())
+    {
+        const float dyReplay = DyReplayParis(pfmvmenu) * scaleY;
+        CTextBox textBoxReplay;
+        textBoxReplay.SetPos(x, y + dy - dyReplay - 6.0f * scaleY);
+        textBoxReplay.SetSize(dx, dyReplay);
+        textBoxReplay.SetTextColor(&color);
+        textBoxReplay.SetHorizontalJust(JH_Center);
+        textBoxReplay.SetVerticalJust(JV_Center);
+        pfmvmenu->pfont->PushScaling(REPLAY_TEXT_SCALE * scaleX, REPLAY_TEXT_SCALE * scaleY);
+        CRichText richText(strReplay.data(), pfmvmenu->pfont);
+        richText.Draw(&textBoxReplay, nullptr);
+        pfmvmenu->pfont->PopScaling();
+    }
+#endif
 
     if (pfontIcons == nullptr)
         return;
