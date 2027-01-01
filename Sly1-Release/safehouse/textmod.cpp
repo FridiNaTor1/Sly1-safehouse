@@ -68,52 +68,70 @@ std::string LowerCase(std::string text)
     return text;
 }
 
+// One text file's strings over the ones `mod` has; false when it cannot be read (then nothing of it is taken).
+bool FReadTextFile(const fs::path& path, TEXTMOD& mod)
+{
+    try
+    {
+        TEXTMOD read = mod;
+        std::ifstream input(path, std::ios::binary);
+        const json document = json::parse(input, nullptr, true, true);   // (// comments allowed)
+        int count = 0;
+        auto readStrings = [&](const json& object, std::unordered_map<std::size_t, std::string>& strings) {
+            if (!object.is_object()) return;
+            for (const auto& [key, value] : object.items())
+            {
+                std::size_t id = 0;
+                if (!value.is_string() || !FParseId(key, id))
+                {
+                    std::printf("mods: %s: skipped \"%s\" (not a string number and a string)\n",
+                        cane::utf8(path).c_str(), key.c_str());
+                    continue;
+                }
+                strings[id] = value.get<std::string>();
+                ++count;
+            }
+        };
+        if (document.contains("strings")) readStrings(document.at("strings"), read.strings);
+        if (document.contains("levels") && document.at("levels").is_object())
+            for (const auto& [name, object] : document.at("levels").items())
+                readStrings(object, read.levels[LowerCase(name)]);
+        std::printf("mods: %d strings from %s\n", count, cane::utf8(path).c_str());
+        mod = std::move(read);
+        return true;
+    }
+    catch (const std::exception& exception)
+    {
+        std::printf("mods: %s: %s (the file is ignored)\n", cane::utf8(path).c_str(), exception.what());
+        return false;
+    }
+}
+
+// The installation's own text file: a changed USA disc's menu strings (the installer writes it, platform/sly1_disc.h).
+fs::path InstalledTextPath(CONTENT_LANGUAGE language)
+{
+    const fs::path& root = ContentPackage().root;
+    return root.empty() ? fs::path() : root / "Text" / (std::string(LanguageFileName(language)) + ".json");
+}
+
 const TEXTMOD* PtextmodForLanguage(CONTENT_LANGUAGE language)
 {
     static std::map<CONTENT_LANGUAGE, std::unique_ptr<TEXTMOD>> s_loaded;
     if (const auto it = s_loaded.find(language); it != s_loaded.end())
         return it->second.get();
-    std::unique_ptr<TEXTMOD> mod;
+    auto mod = std::make_unique<TEXTMOD>();
+    bool found = false;
+    std::error_code error;
+    if (const fs::path path = InstalledTextPath(language); !path.empty() && fs::is_regular_file(path, error))
+        found = FReadTextFile(path, *mod);
     if (!ModsDirectory().empty())
     {
         const fs::path path = ModsDirectory() / "Text" / (std::string(LanguageFileName(language)) + ".json");
-        std::error_code error;
-        if (fs::is_regular_file(path, error))
-        {
-            mod = std::make_unique<TEXTMOD>();
-            try
-            {
-                std::ifstream input(path, std::ios::binary);
-                const json document = json::parse(input, nullptr, true, true);   // (// comments allowed)
-                int count = 0;
-                auto read = [&](const json& object, std::unordered_map<std::size_t, std::string>& strings) {
-                    if (!object.is_object()) return;
-                    for (const auto& [key, value] : object.items())
-                    {
-                        std::size_t id = 0;
-                        if (!value.is_string() || !FParseId(key, id))
-                        {
-                            std::printf("mods: %s: skipped \"%s\" (not a string number and a string)\n",
-                                cane::utf8(path).c_str(), key.c_str());
-                            continue;
-                        }
-                        strings[id] = value.get<std::string>();
-                        ++count;
-                    }
-                };
-                if (document.contains("strings")) read(document.at("strings"), mod->strings);
-                if (document.contains("levels") && document.at("levels").is_object())
-                    for (const auto& [name, object] : document.at("levels").items())
-                        read(object, mod->levels[LowerCase(name)]);
-                std::printf("mods: %d strings from %s\n", count, cane::utf8(path).c_str());
-            }
-            catch (const std::exception& exception)
-            {
-                std::printf("mods: %s: %s (the file is ignored)\n", cane::utf8(path).c_str(), exception.what());
-                mod.reset();
-            }
-        }
+        if (fs::is_regular_file(path, error) && FReadTextFile(path, *mod))
+            found = true;
     }
+    if (!found)
+        mod.reset();
     return (s_loaded[language] = std::move(mod)).get();
 }
 
@@ -263,8 +281,6 @@ bool WriteDump(const fs::path& path, const std::map<std::size_t, std::string>& s
 
 const char* ContentModText(std::size_t id)
 {
-    if (ModsDirectory().empty())
-        return nullptr;
     const TEXTMOD* mod = PtextmodForLanguage(ContentPackage().language);
     if (mod == nullptr)
         return nullptr;
@@ -281,7 +297,7 @@ const char* ContentModText(std::size_t id)
 
 bool FTextModsActive()
 {
-    return !ModsDirectory().empty() && PtextmodForLanguage(ContentPackage().language) != nullptr;
+    return PtextmodForLanguage(ContentPackage().language) != nullptr;
 }
 
 int DumpTextCommand(const fs::path& directory)
@@ -316,7 +332,14 @@ int DumpTextCommand(const fs::path& directory)
             language = CONTENT_LANGUAGE::Korean;
         std::map<std::size_t, std::string> strings;
         if (table.empty())
+        {
             strings = UsaStrings();   // (the USA levels carry no table: the game's own English strings)
+            TEXTMOD installed;        // (a changed disc's)
+            std::error_code missing;
+            if (const fs::path path = InstalledTextPath(language); fs::is_regular_file(path, missing))
+                FReadTextFile(path, installed);
+            for (const auto& [id, text] : installed.strings) strings[id] = text;
+        }
         else
             for (std::size_t id = 0; id < table.size(); ++id) strings[id] = table[id];
         const fs::path path = directory / (std::string(LanguageFileName(language)) + ".json");

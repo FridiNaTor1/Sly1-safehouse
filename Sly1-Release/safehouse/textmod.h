@@ -8,6 +8,9 @@
 //
 // --dump-text DIR writes every language of the installation as DIR/<Language>.json in this format.
 //
+// An installation from a changed USA disc (a fan translation) has a file of its own of the same kind, Text/English.json
+// beside Worlds, with the strings the disc's executable had in place of the game's; a mod's strings go over them.
+//
 // SafeHouse builds only (CANE_SAFEHOUSE). The game reads a mod's strings where it reads the disc's table
 // (content.cpp ContentLocalizedText); on the USA disc, which has none, the text call sites ask FLocalizedText(), and
 // the game's own English string stays wherever the mod has none.
