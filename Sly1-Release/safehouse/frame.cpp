@@ -1,5 +1,6 @@
 // See frame.h.
 #include "frame.h"
+#include "gpucheck.h"
 #include "../clock.h"
 #include "../gl.h"
 #include <safehouse/frame_pacer.h>
@@ -121,6 +122,7 @@ void ShFrameEnd()
 	// (the render size SaltyNX's overlays report, from the next presentation)
 	CaneDeko::SetFrameResolution(static_cast<unsigned>(g_gl.renderWidth), static_cast<unsigned>(g_gl.renderHeight));
 #endif
+	ShPictureLog();   // (gpucheck.h)
 	UpdateSwap();
 	// (Uncapped: a 1 ms frame at least, frame.h)
 	const int frameRate = ShFrameRateUncapped(g_targetFrameRate) ? SH_FRAMERATE_UNCAPPED : (g_targetFrameRate < 30 ? 30 : g_targetFrameRate);

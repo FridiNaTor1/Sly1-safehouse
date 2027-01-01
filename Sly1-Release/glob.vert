@@ -192,10 +192,15 @@ layout(std430, binding = 6) readonly buffer WARPSTATE
     vec4 warpState[];
 };
 
+// CANE_NOVTXSTORE: the GPU allows no storage writes in the vertex stage (Vulkan
+// without vertexPipelineStoresAndAtomics). There is no cache then: each baked
+// draw computes the static lighting the cache would hold.
+#ifndef CANE_NOVTXSTORE
 layout(std430, binding = 7) buffer CACHEDLIGHTING
 {
     MATERIAL cachedMaterial[];
 };
+#endif
 
 layout(std430, binding = 9) readonly buffer BONEBLK
 {
@@ -1038,6 +1043,7 @@ bool ShadowIntersectsSphere(SHADOW shadow, vec3 objectCenter, float objectRadius
     return dot(d, d) <= r * r;
 }
 
+#ifndef CANE_NOVTXSTORE
 void CacheWriteMaterial()
 {
     if (gl_VertexID < 0 || gl_VertexID >= cachedMaterial.length())
@@ -1062,6 +1068,18 @@ void CacheReadMaterial()
     material.midtone = cachedMaterial[gl_VertexID].midtone;
     material.light   = cachedMaterial[gl_VertexID].light;
 }
+#else
+void CacheWriteMaterial()
+{
+}
+
+void CacheReadMaterial()
+{
+    InitGlobLighting();
+    ApplyStaticLightsRelight();
+    ProcessGlobLighting();
+}
+#endif
 
 void ProcessGlobLighting()
 {

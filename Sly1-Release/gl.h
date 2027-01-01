@@ -298,6 +298,8 @@ void InitArrayStream(STREAM* pstream, GLuint binding, GLsizeiptr stride, GLsizei
 void BeginFrameArrayStream(STREAM* pstream, int cappend);
 int AppendArrayStream(STREAM* pstream, const void* ptr, int copySize);
 void DeleteFrameStream(STREAM* pstream);
+// false: from now on the streams are written through glBufferSubData; true: as usual (safehouse/gpucheck.cpp).
+void SetPersistentStreams(bool fPersistent);
 void BindDrawIndexAttribute();
 bool ApplyMsaaSettings();
 bool ApplyInternalResolutionSettings();

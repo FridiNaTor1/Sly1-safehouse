@@ -15,6 +15,7 @@
 #include "blip.h"
 #include "content.h"
 #include "safehouse/mods.h"
+#include "safehouse/gpucheck.h"
 #include "safehouse/texmod.h"
 #include "safehouse/musmod.h"
 #if defined(CANE_SAFEHOUSE)
@@ -778,6 +779,9 @@ void Startup(bool fStartGame, bool fVisible)
 	// takes effect only after restarting the program.
 	LoadDebugModeSetting();
     g_gl.InitGL(fVisible);
+#if defined(CANE_SAFEHOUSE)
+    ShGpuCheck();   // (safehouse/gpucheck.h: phones whose driver draws the scene wrong)
+#endif
     StartupControllerInput();
     cane::gl::SwapInterval(g_fVsync ? 1 : 0);
 
