@@ -5,10 +5,12 @@
 // ShGpuCheck, once at the renderer's start: a small scene with a known result through the scene's own path (the glob
 // program, its storage and uniform buffers, the per-draw records, the depth buffer, the present's program), read back.
 // Right: nothing changes. Wrong: the next safer path, and the scene again, until one is right:
-//   1  no lighting cache written from the vertex stage (glob.vert CANE_NOVTXSTORE)
-//   2  every render pass stores its attachments
-//   3  the per-frame records through glBufferSubData instead of persistent mappings
-// (2 and 3 cost speed: when they do not help either, they are taken back.)
+//   1  the lighting cache written by a compute stage instead of the vertex stage (glob.vert CANE_CACHEREAD)
+//   2  no lighting cache (CANE_NOVTXSTORE)
+//   3  every render pass stores its attachments
+//   4  the per-frame records through glBufferSubData instead of persistent mappings
+// A GPU without storage writes in the vertex stage is at 1, or 2, from the start.
+// (3 and 4 cost speed: when they do not help either, they are taken back.)
 // The log says what came out and which path was taken. SLY1_GPUCHECK=0: not done; SLY1_GPUCHECK_FAIL=N: the first N
 // paths count as wrong (a test of the steps).
 void ShGpuCheck();

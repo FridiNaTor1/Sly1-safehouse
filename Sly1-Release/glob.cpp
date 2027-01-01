@@ -360,6 +360,7 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
                 for (auto& s : glob.asubglob)
                 {
                     s.baseVertex = (int32_t)vOffset;
+                    s.vertexCount = (uint32_t)s.vertices.size();
                     s.firstIndex = (uint32_t)iOffset;
                     s.indexCount = (uint32_t)(s.indices.size() * 3);
 

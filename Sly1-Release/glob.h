@@ -247,6 +247,7 @@ struct SUBGLOB
 	uint32_t firstIndex;
 	uint32_t indexCount;
 	int32_t  baseVertex;
+	uint32_t vertexCount; // vertices from baseVertex on (the CPU copy goes after the load)
 
 	std::vector <VERTICE> vertices;
 	std::vector <INDICE>  indices;

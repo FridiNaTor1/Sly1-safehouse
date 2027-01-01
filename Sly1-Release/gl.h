@@ -326,6 +326,10 @@ extern GLint glslBlipDtFrame;
 extern GLint glslBlipCameraMat;
 extern GLint glslBlipAlphaPass;
 extern GLuint glslLsmShadow;
+#if defined(CANE_SAFEHOUSE)
+// This GPU's vertex stage cannot write the lighting cache (glob.vert CANE_CACHEREAD): DrawGlob has a compute stage do it.
+extern bool g_fCacheFill;
+#endif
 extern GLuint glslLsmDiffuse;
 extern GLuint glslFogType;
 extern GLuint glslFogNear;
