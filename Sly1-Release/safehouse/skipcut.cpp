@@ -2,6 +2,8 @@
 #include "skipcut.h"
 #include "settings.h"
 #include "frame.h"
+#include "actionbind.h"
+#include "pcinput.h"
 #include "../Input.h"
 #include "../clock.h"
 #include "../binoc.h"
@@ -45,6 +47,7 @@ struct SKIPCUT
 	float tFastStart = 0.0f;  // g_clock.t at its start
 	int cstep = 0;            // its steps
 	bool fMaskSkip = false;   // the input that skipped: it presses nothing until released
+	bool fMaskTalk = false;   // (what it skipped was a conversation: FSkipInputPlays)
 	bool fAwaitRelease = false; // a skip held into the scene cannot start a skip until released
 	uint32_t grfCarried = 0;  // buttons held into the scene (or in its first moments): no hint until released (Sly 2)
 	float tScene = 0.0f;      // since the scene started
@@ -170,6 +173,7 @@ void StartFast()
 	s_skip.fHint = false;
 	s_skip.tHold = 0.0f;
 	s_skip.fMaskSkip = true;
+	s_skip.fMaskTalk = false;
 	ShSetSkipCutSound(true);
 	StopJoyRumble(&g_joy);
 	if (FPrint())
@@ -387,7 +391,7 @@ void ShUpdateSkipCut(float dtReal)
 	{
 		s_skip.fHint = false;
 		s_skip.tHold = 0.0f;
-		s_skip.fMaskSkip = true;
+		s_skip.fMaskSkip = s_skip.fMaskTalk = true;
 		if (FPrint())
 			std::printf("skipcut: conversation skipped at t %.2f\n", g_clock.t);
 		FinishDialogEvents(pdialog);
@@ -401,6 +405,7 @@ void ShUpdateSkipCut(float dtReal)
 		s_skip.fHint = false;
 		s_skip.tHold = 0.0f;
 		s_skip.fMaskSkip = true;
+		s_skip.fMaskTalk = false;
 		g_joy.current[BTN_START] = true;
 		g_joy.previous[BTN_START] = false;
 		g_joy.handled[BTN_START] = false;
@@ -419,9 +424,25 @@ void ShSetSkipInput(bool fHeld)
 
 bool FShSkipSceneLive() { return FShCutsceneActive() || PdialogShSkippable() != nullptr; }
 
-bool FShSkipInputCaptured()
+// The skip's key or pad button is also one of the buttons Sly is played with (a player's own binding; the defaults, Enter
+// and R1, are only Start and the binocucom).
+static bool FSkipInputPlays(bool fPad)
 {
-	return s_skip.fMaskSkip || s_skip.fFast || FCutscenePlaying() || FShSkipSceneLive();
+	const int binding = fPad ? g_skipPadBinding : g_skipKeyBinding;
+	if (binding < 0)
+		return false;
+	for (int button = 0; button < BTN_MAX; ++button)
+		if (button != BTN_START && button != BTN_SELECT && button != BTN_L1 && button != BTN_R1 &&
+			sly1actions::BindingForButton(button, fPad) == binding)
+			return true;
+	return false;
+}
+
+bool FShSkipInputCaptured(bool fPad)
+{
+	if (s_skip.fFast || FCutscenePlaying() || FShCutsceneActive() || (s_skip.fMaskSkip && !s_skip.fMaskTalk))
+		return true;
+	return (s_skip.fMaskSkip || PdialogShSkippable() != nullptr) && !FSkipInputPlays(fPad);
 }
 
 bool FShSkipCutFastForward() { return s_skip.fFast; }
@@ -462,6 +483,7 @@ bool FShMovieSkipHeld()
 	if (FUpdateHold(s_skipMovie, dtReal, true))
 	{
 		s_skip.fMaskSkip = true;   // (the game after the movie does not see this press)
+		s_skip.fMaskTalk = false;
 		return true;
 	}
 	return false;
