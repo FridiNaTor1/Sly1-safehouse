@@ -8,6 +8,9 @@
 #include "../gl.h"
 #include "../glshaders.h"
 #include "../font.h"
+#include "../Input.h"
+#include "../game.h"
+#include "../clock.h"
 #include <cstdio>
 
 int ShGlSelfTest()
@@ -54,5 +57,64 @@ int ShGlSelfTest()
 	}
 	std::printf("gl-selftest: %dx%d, %s\n", framebufferWidth, framebufferHeight, failures == 0 ? "passed" : "FAILED");
 	g_gl.TerminateGL();
+	return failures == 0 ? 0 : 1;
+}
+
+// --rumble-selftest: a vibration never outlives what started it. Every pattern of the retail table runs its time and
+// ends, and a pause, the setting switched off and a pad that is gone end it at once. (The writes to the motors:
+// SafeHouse's pad-rumble test.)
+int ShRumbleSelfTest()
+{
+	int failures = 0;
+	const auto check = [&](bool fOk, const char* what, int rumk)
+	{
+		if (!fOk)
+		{
+			std::printf("rumble-selftest: FAILED, %s (pattern %d)\n", what, rumk);
+			++failures;
+		}
+	};
+	static GS gs{};
+	GS* const pgsPrev = g_pgsCur;
+	g_pgsCur = &gs;
+	constexpr float dtFrame = 1.0f / 60.0f;
+	constexpr uint32_t GRFGS_VibrationDisabled = 0x20;
+	for (int rumk = 0; rumk < RUMK_Max; ++rumk)
+	{
+		JOY joy;
+		joy.joystickId = -1;   // (no pad: the writes go nowhere)
+		joy.gamepadConnected = true;
+		const auto start = [&]
+		{
+			gs.grfgs = {};
+			g_clock.fEnabled = 1;
+			g_clock.dtReal = dtFrame;
+			joy.gamepadConnected = true;
+			TriggerJoyRumbleRumk(&joy, static_cast<RUMK>(rumk), 0.5f);
+		};
+		check(joy.rumble.rums != RUMS_Rumble, "a pad starts still", rumk);
+		start();
+		check(joy.rumble.rums == RUMS_Rumble, "a pattern starts", rumk);
+		int frames = 0;
+		while (joy.rumble.rums == RUMS_Rumble && frames < 600)
+			UpdateRumble(&joy.rumble, &joy), ++frames;
+		check(frames >= 30 && frames <= 33, "half a second ends after half a second", rumk);
+		start();
+		g_clock.fEnabled = 0;
+		UpdateRumble(&joy.rumble, &joy);
+		check(joy.rumble.rums != RUMS_Rumble, "a pause stops it", rumk);
+		start();
+		gs.grfgs = static_cast<GRFGS>(GRFGS_VibrationDisabled);
+		UpdateRumble(&joy.rumble, &joy);
+		check(joy.rumble.rums != RUMS_Rumble, "the setting switched off stops it", rumk);
+		TriggerJoyRumbleRumk(&joy, static_cast<RUMK>(rumk), 0.5f);
+		check(joy.rumble.rums != RUMS_Rumble, "nothing starts with the setting off", rumk);
+		start();
+		joy.gamepadConnected = false;
+		UpdateRumble(&joy.rumble, &joy);
+		check(joy.rumble.rums != RUMS_Rumble, "a pad that is gone stops it", rumk);
+	}
+	g_pgsCur = pgsPrev;
+	std::printf("rumble-selftest: %s\n", failures == 0 ? "passed" : "FAILED");
 	return failures == 0 ? 0 : 1;
 }
